@@ -4,6 +4,9 @@ import numpy as np
 from scipy.spatial import cKDTree
 from pykrige.ok import OrdinaryKriging
 
+from .auth import router as auth_router
+from .database import verificar_conexion_postgis
+
 app = FastAPI(title="API Monitoreo Contaminación del Aire", version="1.0.0")
 
 app.add_middleware(
@@ -14,9 +17,16 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Registro del router de Autenticación JWT y Roles (Responsabilidad de Ernesto - RF-10)
+app.include_router(auth_router)
+
 @app.get("/api/health")
 def health_check():
-    return {"status": "ok", "servicio": "Backend GIS Contaminación"}
+    return {
+        "status": "ok",
+        "servicio": "Backend GIS Contaminación",
+        "database": verificar_conexion_postgis(),
+    }
 
 def interpolar_idw(lons, lats, vals, grid_lon, grid_lat, power=2):
     tree = cKDTree(np.c_[lons, lats])

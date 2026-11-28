@@ -1,0 +1,22 @@
+# Entornos y secretos
+.env
+.env.local
+.env.production
+*.pem
+*.ppk
+
+# Python / Backend
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# Node / Frontend
+node_modules/
+dist/
+build/
+.vite/
+
+# Sistema
+.DS_Store
+Thumbs.db

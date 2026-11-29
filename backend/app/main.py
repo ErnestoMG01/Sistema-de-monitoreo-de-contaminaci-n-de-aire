@@ -1,33 +1,50 @@
-from fastapi import FastAPI, Query
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-import numpy as np
-from scipy.spatial import cKDTree
-from pykrige.ok import OrdinaryKriging
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
-app = FastAPI(title="API Monitoreo Contaminación del Aire", version="1.0.0")
+from app.core.config import settings
+from app.core.database import get_db
+from app.routers import auth, estaciones, mediciones, umbrales, usuarios
+
+app = FastAPI(
+    title="API Monitoreo Contaminación del Aire",
+    version="1.0.0",
+    description=(
+        "Backend GIS para el Sistema de Monitoreo de Contaminación del Aire "
+        "(Tuxtla Gutiérrez / Zona Metropolitana)."
+    ),
+)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.cors_origins_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-@app.get("/api/health")
-def health_check():
-    return {"status": "ok", "servicio": "Backend GIS Contaminación"}
+app.include_router(auth.router)
+app.include_router(usuarios.router)
+app.include_router(estaciones.router)
+app.include_router(umbrales.router)
+app.include_router(mediciones.router)
 
-def interpolar_idw(lons, lats, vals, grid_lon, grid_lat, power=2):
-    tree = cKDTree(np.c_[lons, lats])
-    xi, yi = np.meshgrid(grid_lon, grid_lat)
-    dist, idx = tree.query(np.c_[xi.ravel(), yi.ravel()], k=min(len(vals), 6))
-    dist = np.where(dist == 0, 1e-10, dist)
-    w = 1.0 / (dist ** power)
-    z = np.sum(w * vals[idx], axis=1) / np.sum(w, axis=1)
-    return z.reshape(xi.shape)
 
-def interpolar_kriging(lons, lats, vals, grid_lon, grid_lat):
-    OK = OrdinaryKriging(lons, lats, vals, variogram_model="spherical", verbose=False, enable_plotting=False)
-    z, _ = OK.execute("grid", grid_lon, grid_lat)
-    return np.maximum(z.data, 0)
+@app.get("/api/health", tags=["Sistema"])
+def health_check(db: Session = Depends(get_db)):
+    """Verifica el estado de la API y la conectividad con PostgreSQL."""
+    db_status = "ok"
+    db_detail = None
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception as exc:
+        db_status = "error"
+        db_detail = str(exc)
+
+    return {
+        "status": "ok" if db_status == "ok" else "degraded",
+        "servicio": "Backend GIS Contaminación",
+        "database": db_status,
+        **({"database_error": db_detail} if db_detail else {}),
+    }

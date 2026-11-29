@@ -263,13 +263,14 @@ def crear_estacion(
 
 
 @router.put("/{estacion_id}", response_model=EstacionOut)
+@router.patch("/{estacion_id}", response_model=EstacionOut)
 def actualizar_estacion(
     estacion_id: int,
     payload: EstacionUpdate,
     db: Session = Depends(get_db),
     _user: dict[str, Any] = Depends(require_roles(["ADMIN"])),
 ):
-    """Actualiza los datos de una estación y recalcula su geometría PostGIS (solo ADMIN)."""
+    """Actualiza total o parcialmente los datos de una estación (incluido `activa`) y recalcula su geometría PostGIS (solo ADMIN)."""
     existing = (
         db.execute(
             text(

@@ -153,7 +153,7 @@ def listar_mediciones(
     estacion_id: int | None = Query(None),
     fecha_inicio: datetime | None = Query(None),
     fecha_fin: datetime | None = Query(None),
-    limit: int = Query(100, ge=1, le=1000),
+    limit: int = Query(1000, ge=1, le=5000),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
 ):
@@ -312,19 +312,19 @@ def actualizar_medicion(
 
 @router.post("/api/mediciones/importar", response_model=ImportResultResponse)
 async def importar_mediciones(
-    file: UploadFile = File(...),
+    archivo: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: dict[str, Any] = Depends(require_roles(["ADMIN", "TECNICO"])),
 ):
     """Carga masiva de mediciones desde archivo .csv o .xlsx con UPSERT."""
-    filename = (file.filename or "").lower()
+    filename = (archivo.filename or "").lower()
     if not (filename.endswith(".csv") or filename.endswith(".xlsx")):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Formato no soportado. Sube un archivo .csv o .xlsx",
         )
 
-    content = await file.read()
+    content = await archivo.read()
     if not content:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -343,7 +343,12 @@ async def importar_mediciones(
         ) from exc
 
     if df.empty:
-        return ImportResultResponse(insertados=0, actualizados=0, errores_fila=[])
+        return ImportResultResponse(
+            importadas=0,
+            insertados=0,
+            actualizados=0,
+            errores_fila=[],
+        )
 
     df.columns = [str(col).strip().lower() for col in df.columns]
 
@@ -471,6 +476,7 @@ async def importar_mediciones(
 
     db.commit()
     return ImportResultResponse(
+        importadas=insertados + actualizados,
         insertados=insertados,
         actualizados=actualizados,
         errores_fila=errores_fila,

@@ -42,9 +42,11 @@ class InterpolacionResponse(BaseModel):
     metodo_solicitado: str
     metodo_aplicado: str
     advertencia: str | None = None
+    cell_size_m: float
     bounds: BoundsOut
     estaciones_reales: list[EstacionRealInterpolacionOut]
+    malla: list[PuntoMallaEstimadoOut]
     malla_estimada: list[PuntoMallaEstimadoOut]
     puntos_malla: list[PuntoMallaEstimadoOut] = Field(
-        description="Alias de malla_estimada para compatibilidad con Mapa3DContaminacion.jsx"
+        description="Alias de malla para compatibilidad con Mapa3DContaminacion.jsx"
     )

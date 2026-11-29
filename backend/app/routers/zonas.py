@@ -13,9 +13,24 @@ from app.schemas.zona import ZonaCreate, ZonaOut
 router = APIRouter(prefix="/api/zonas", tags=["Zonas de Estudio"])
 
 
+def _row_to_zona_out(row: dict[str, Any]) -> ZonaOut:
+    return ZonaOut(
+        id=row["id"],
+        nombre=row["nombre"],
+        descripcion=row["descripcion"],
+        elevacion_promedio_msnm=row["elevacion_promedio_msnm"],
+        geojson={
+            "type": "Feature",
+            "properties": {},
+            "geometry": row["geometry"],
+        },
+        creado_por=row["creado_por"],
+    )
+
+
 @router.get("", response_model=list[ZonaOut])
 def listar_zonas(db: Session = Depends(get_db)):
-    """Lista las zonas de estudio registradas con su polígono en formato GeoJSON."""
+    """Lista las zonas de estudio registradas con su polígono en formato GeoJSON Feature."""
     rows = (
         db.execute(
             text(
@@ -25,7 +40,7 @@ def listar_zonas(db: Session = Depends(get_db)):
                     nombre,
                     descripcion,
                     elevacion_promedio_msnm::float AS elevacion_promedio_msnm,
-                    ST_AsGeoJSON(poligono)::json AS poligono,
+                    ST_AsGeoJSON(poligono)::json AS geometry,
                     creado_por
                 FROM zonas_estudio
                 ORDER BY id ASC
@@ -35,7 +50,7 @@ def listar_zonas(db: Session = Depends(get_db)):
         .mappings()
         .all()
     )
-    return [dict(r) for r in rows]
+    return [_row_to_zona_out(dict(r)) for r in rows]
 
 
 @router.post("", response_model=ZonaOut, status_code=status.HTTP_201_CREATED)
@@ -45,12 +60,7 @@ def crear_zona(
     current_user: dict[str, Any] = Depends(require_roles(["ADMIN", "ANALISTA"])),
 ):
     """Crea una nueva zona de estudio poligonal en PostGIS (ADMIN o ANALISTA)."""
-    geojson_str = json.dumps(
-        {
-            "type": "Polygon",
-            "coordinates": [payload.coordenadas],
-        }
-    )
+    geojson_str = json.dumps(payload.geojson)
 
     try:
         row = (
@@ -76,7 +86,7 @@ def crear_zona(
                         nombre,
                         descripcion,
                         elevacion_promedio_msnm::float AS elevacion_promedio_msnm,
-                        ST_AsGeoJSON(poligono)::json AS poligono,
+                        ST_AsGeoJSON(poligono)::json AS geometry,
                         creado_por
                     """
                 ),
@@ -99,7 +109,7 @@ def crear_zona(
             detail=f"No se pudo registrar el polígono en PostGIS: {exc}",
         ) from exc
 
-    return dict(row)
+    return _row_to_zona_out(dict(row))
 
 
 @router.delete("/{zona_id}")

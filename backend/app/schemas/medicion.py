@@ -100,6 +100,7 @@ class ImportErrorRow(BaseModel):
 
 
 class ImportResultResponse(BaseModel):
+    importadas: int
     insertados: int
     actualizados: int
     errores_fila: list[ImportErrorRow]

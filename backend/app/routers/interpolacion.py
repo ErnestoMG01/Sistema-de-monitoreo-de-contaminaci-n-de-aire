@@ -1,4 +1,5 @@
 from datetime import datetime
+import math
 from typing import Literal
 
 import numpy as np
@@ -60,25 +61,29 @@ def obtener_interpolacion(
         "pm25",
         description="Contaminante a interpolar",
     ),
-    fecha: datetime | None = Query(
+    fecha_hora: datetime | None = Query(
         None,
         description="Fecha/hora ISO objetivo (opcional). Si se omite, toma la medición más reciente por estación activa.",
+    ),
+    fecha: datetime | None = Query(
+        None,
+        description="Alias opcional de fecha_hora.",
     ),
     metodo: Literal["idw", "kriging"] = Query(
         "idw",
         description="Método de interpolación espacial: idw o kriging",
     ),
     resolucion: int = Query(
-        40,
-        ge=20,
+        30,
+        ge=10,
         le=60,
-        description="Resolución de la malla (entre 20 y 60 puntos por eje)",
+        description="Resolución de la malla (entre 10 y 60 celdas en el eje mayor)",
     ),
     db: Session = Depends(get_db),
 ):
     """
-    Genera una malla de interpolación espacial (IDW o Ordinary Kriging) diferenciando
-    explícitamente las estaciones reales (`is_estimated: false`) de los puntos estimados (`is_estimated: true`).
+    Genera una malla cuadrada en metros de interpolación espacial (IDW o Ordinary Kriging)
+    diferenciando las estaciones reales (`is_estimated: false`) de los puntos estimados (`is_estimated: true`).
     """
     if contaminante not in CONTAMINANTES_PERMITIDOS:
         raise HTTPException(
@@ -87,7 +92,8 @@ def obtener_interpolacion(
         )
 
     col = contaminante
-    if fecha is not None:
+    target_fecha = fecha_hora or fecha
+    if target_fecha is not None:
         query_sql = f"""
             SELECT
                 e.id,
@@ -120,7 +126,7 @@ def obtener_interpolacion(
             WHERE e.activa = TRUE
             ORDER BY e.id ASC
         """
-        rows = db.execute(text(query_sql), {"fecha": fecha}).mappings().all()
+        rows = db.execute(text(query_sql), {"fecha": target_fecha}).mappings().all()
     else:
         query_sql = f"""
             SELECT
@@ -176,8 +182,20 @@ def obtener_interpolacion(
         max_lat=round(max_lat + pad_lat, 6),
     )
 
-    grid_lon = np.linspace(bounds.min_lng, bounds.max_lng, resolucion)
-    grid_lat = np.linspace(bounds.min_lat, bounds.max_lat, resolucion)
+    # Malla cuadrada en metros según la latitud media (Tuxtla Gutiérrez ~16.75°)
+    ref_lat = (bounds.min_lat + bounds.max_lat) / 2.0
+    meters_per_deg_lat = 111320.0
+    meters_per_deg_lon = max(111320.0 * math.cos(math.radians(ref_lat)), 1e-6)
+    width_m = (bounds.max_lng - bounds.min_lng) * meters_per_deg_lon
+    height_m = (bounds.max_lat - bounds.min_lat) * meters_per_deg_lat
+    max_dim_m = max(width_m, height_m)
+    raw_cell_size_m = max_dim_m / resolucion
+    cell_size_m = round(raw_cell_size_m, 2)
+    n_cols = max(2, int(round(width_m / raw_cell_size_m)))
+    n_rows = max(2, int(round(height_m / raw_cell_size_m)))
+
+    grid_lon = np.linspace(bounds.min_lng, bounds.max_lng, n_cols)
+    grid_lat = np.linspace(bounds.min_lat, bounds.max_lat, n_rows)
 
     advertencia: str | None = None
     if metodo == "kriging":
@@ -238,8 +256,10 @@ def obtener_interpolacion(
         metodo_solicitado=metodo,
         metodo_aplicado=metodo_aplicado,
         advertencia=advertencia,
+        cell_size_m=cell_size_m,
         bounds=bounds,
         estaciones_reales=estaciones_reales,
+        malla=malla_estimada,
         malla_estimada=malla_estimada,
         puntos_malla=malla_estimada,
     )

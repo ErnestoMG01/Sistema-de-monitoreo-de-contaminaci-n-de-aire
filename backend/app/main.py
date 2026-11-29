@@ -5,7 +5,18 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.routers import auth, estaciones, mediciones, umbrales, usuarios
+from app.routers import (
+    auth,
+    dem,
+    estaciones,
+    estadisticas,
+    interpolacion,
+    mediciones,
+    reportes,
+    umbrales,
+    usuarios,
+    zonas,
+)
 
 app = FastAPI(
     title="API Monitoreo Contaminación del Aire",
@@ -29,6 +40,11 @@ app.include_router(usuarios.router)
 app.include_router(estaciones.router)
 app.include_router(umbrales.router)
 app.include_router(mediciones.router)
+app.include_router(zonas.router)
+app.include_router(dem.router)
+app.include_router(interpolacion.router)
+app.include_router(estadisticas.router)
+app.include_router(reportes.router)
 
 
 @app.get("/api/health", tags=["Sistema"])

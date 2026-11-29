@@ -216,9 +216,9 @@ def historial_estacion(
 def crear_estacion(
     payload: EstacionCreate,
     db: Session = Depends(get_db),
-    _user: dict[str, Any] = Depends(require_roles(["ADMIN"])),
+    _user: dict[str, Any] = Depends(require_roles(["ADMIN", "TECNICO"])),
 ):
-    """Registra una nueva estación de monitoreo con geometría PointZ PostGIS (solo ADMIN)."""
+    """Registra una nueva estación de monitoreo con geometría PointZ PostGIS (ADMIN o TECNICO)."""
     try:
         inserted = (
             db.execute(
@@ -268,9 +268,9 @@ def actualizar_estacion(
     estacion_id: int,
     payload: EstacionUpdate,
     db: Session = Depends(get_db),
-    _user: dict[str, Any] = Depends(require_roles(["ADMIN"])),
+    _user: dict[str, Any] = Depends(require_roles(["ADMIN", "TECNICO"])),
 ):
-    """Actualiza total o parcialmente los datos de una estación (incluido `activa`) y recalcula su geometría PostGIS (solo ADMIN)."""
+    """Actualiza total o parcialmente los datos de una estación (incluido `activa`) y recalcula su geometría PostGIS (ADMIN o TECNICO)."""
     existing = (
         db.execute(
             text(
@@ -357,9 +357,9 @@ def cambiar_estado_estacion(
     estacion_id: int,
     payload: EstacionEstadoUpdate,
     db: Session = Depends(get_db),
-    _user: dict[str, Any] = Depends(require_roles(["ADMIN"])),
+    _user: dict[str, Any] = Depends(require_roles(["ADMIN", "TECNICO"])),
 ):
-    """Activa o desactiva una estación de monitoreo (solo ADMIN)."""
+    """Activa o desactiva una estación de monitoreo (ADMIN o TECNICO)."""
     updated = (
         db.execute(
             text(

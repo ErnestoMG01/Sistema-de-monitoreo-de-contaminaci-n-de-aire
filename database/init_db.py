@@ -25,13 +25,23 @@ load_dotenv(ROOT_DIR / "backend" / ".env")
 load_dotenv(ROOT_DIR / ".env")
 
 
+DEMO_PASSWORDS: dict[str, str] = {
+    "admin@aire.mx": "Admin123!",
+    "tecnico@aire.mx": "Tecnico123!",
+    "analista@aire.mx": "Analista123!",
+    "consulta@aire.mx": "Consulta123!",
+}
+
+
 def obtener_database_url() -> str:
-    db_url = os.getenv("DATABASE_URL")
+    db_url = (os.getenv("DATABASE_URL") or "").strip()
     if not db_url or "TU-ENDPOINT-RDS" in db_url:
         print("[ERROR] No se encontró una DATABASE_URL válida configurada.")
-        print("Configura la variable DATABASE_URL en 'backend/.env' con tu Endpoint de AWS RDS:")
-        print("Ejemplo: DATABASE_URL=postgresql://postgres:TuPassword@monitoreo-aire-db.xxxx.us-east-1.rds.amazonaws.com:5432/monitoreo_aire")
+        print("Configura la variable DATABASE_URL en 'backend/.env' con tu Endpoint de PostgreSQL:")
+        print("Ejemplo: DATABASE_URL=postgresql://postgres:TuPassword@host.neon.tech:5432/monitoreo_aire?sslmode=require")
         sys.exit(1)
+    if db_url.startswith("postgres://"):
+        db_url = "postgresql://" + db_url[len("postgres://") :]
     return db_url
 
 
@@ -41,7 +51,7 @@ def asegurar_base_de_datos(db_url: str) -> str:
     target_db = (parsed.path or "/monitoreo_aire").lstrip("/") or "monitoreo_aire"
     admin_url = urlunparse(parsed._replace(path="/postgres"))
 
-    print(f"[1/4] Conectando al servidor RDS ({parsed.hostname}:{parsed.port or 5432})...")
+    print(f"[1/5] Conectando al servidor PostgreSQL ({parsed.hostname}:{parsed.port or 5432})...")
     conn = psycopg2.connect(admin_url, connect_timeout=15)
     conn.set_isolation_level(ISOLATION_LEVEL_AUTOCOMMIT)
     with conn.cursor() as cur:
@@ -64,8 +74,40 @@ def ejecutar_script_sql(conn, ruta_sql: Path, paso: str) -> None:
     conn.commit()
 
 
+def actualizar_passwords_bcrypt(conn) -> None:
+    print("[4/5] Actualizando contraseñas de usuarios demo con hashes bcrypt reales...")
+    try:
+        import bcrypt
+    except ImportError:
+        print(
+            "[AVISO] El paquete 'bcrypt' no está instalado en este entorno Python. "
+            "Se omitió la actualización automática de hashes bcrypt; ejecuta "
+            "'python backend/scripts/init_demo_passwords.py' con el entorno virtual del backend."
+        )
+        return
+
+    updated = 0
+    with conn.cursor() as cur:
+        for email, plain_password in DEMO_PASSWORDS.items():
+            hashed = bcrypt.hashpw(
+                plain_password.encode("utf-8"),
+                bcrypt.gensalt(),
+            ).decode("utf-8")
+            cur.execute(
+                """
+                UPDATE usuarios
+                SET password_hash = %s
+                WHERE LOWER(email) = LOWER(%s);
+                """,
+                (hashed, email),
+            )
+            updated += cur.rowcount or 0
+    conn.commit()
+    print(f"      Hashes bcrypt actualizados para {updated} usuario(s) demo.")
+
+
 def verificar_despliegue(conn) -> None:
-    print("[4/4] Verificando instalación de PostGIS y conteo de tablas...")
+    print("[5/5] Verificando instalación de PostGIS y conteo de tablas...")
     with conn.cursor() as cur:
         cur.execute("SELECT PostGIS_Full_Version();")
         postgis_ver = cur.fetchone()[0]
@@ -99,12 +141,25 @@ def verificar_despliegue(conn) -> None:
 
 def main() -> None:
     db_url = obtener_database_url()
-    asegurar_base_de_datos(db_url)
-
-    conn = psycopg2.connect(db_url, connect_timeout=15)
     try:
-        ejecutar_script_sql(conn, BASE_DIR / "schema.sql", "[2/4]")
-        ejecutar_script_sql(conn, BASE_DIR / "seed_data.sql", "[3/4]")
+        conn = psycopg2.connect(db_url, connect_timeout=15)
+        print("[1/5] Conexión directa exitosa a la base de datos objetivo (se omite creación de BD).")
+    except psycopg2.OperationalError as exc:
+        err_msg = str(exc).lower()
+        if (
+            "does not exist" in err_msg
+            or "no existe" in err_msg
+            or getattr(exc, "pgcode", None) == "3D000"
+        ):
+            asegurar_base_de_datos(db_url)
+            conn = psycopg2.connect(db_url, connect_timeout=15)
+        else:
+            raise
+
+    try:
+        ejecutar_script_sql(conn, BASE_DIR / "schema.sql", "[2/5]")
+        ejecutar_script_sql(conn, BASE_DIR / "seed_data.sql", "[3/5]")
+        actualizar_passwords_bcrypt(conn)
         verificar_despliegue(conn)
     finally:
         conn.close()

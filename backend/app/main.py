@@ -41,6 +41,7 @@ app.add_middleware(
     allow_credentials=not allow_wildcard_cors,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
 
 app.include_router(auth.router)
@@ -53,6 +54,17 @@ app.include_router(dem.router)
 app.include_router(interpolacion.router)
 app.include_router(estadisticas.router)
 app.include_router(reportes.router)
+
+
+@app.get("/", tags=["Sistema"])
+def root():
+    """Endpoint raíz para comprobación rápida en plataformas de despliegue."""
+    return {
+        "servicio": "API Monitoreo Contaminación del Aire",
+        "status": "ok",
+        "docs": "/docs",
+        "health": "/api/health",
+    }
 
 
 @app.get("/api/health", tags=["Sistema"])

@@ -9,7 +9,7 @@ import {
 import { UMBRALES_DEFAULT } from './constants';
 
 export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '');
-const TIMEOUT_MS = 6000;
+const TIMEOUT_MS = 15000; // consultas pesadas (muchas mediciones, Kriging en EC2)
 
 // Contraseñas de los usuarios demo del backend (backend/scripts/init_demo_passwords.py)
 const PASSWORDS_DEMO = {
@@ -221,12 +221,12 @@ export async function crearMedicion(m) {
 }
 
 /**
- * Importa un archivo. Con backend se sube el archivo original (campo "file").
+ * Importa un archivo. Con backend se sube el archivo original (campo "archivo").
  * Devuelve { importadas, insertados, actualizados, errores_fila }.
  */
 export async function importarMediciones(filas, archivo) {
   const form = new FormData();
-  if (archivo) form.append('file', archivo);
+  if (archivo) form.append('archivo', archivo);
   const r = await conFallback('/api/mediciones/importar', { method: 'POST', body: form }, () => {
     const estaciones = estacionesDemo();
     const extra = LS.get('aire.mediciones_extra', []);
@@ -280,4 +280,75 @@ export function valoresEnFecha(mediciones, estaciones, contaminante, fechaIso) {
 
 export function resetDemo() {
   ['aire.estaciones', 'aire.zonas', 'aire.mediciones_extra'].forEach(k => { try { localStorage.removeItem(k); } catch { /* noop */ } });
+}
+
+// ---------- Reportes oficiales (RF-09) ----------
+function descargar(blob, nombre) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = nombre;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/**
+ * Descarga el reporte oficial. Backend: GET /api/reportes/exportar?tipo=contaminante&formato=pdf|csv&contaminante=&inicio=&fin=
+ * Si no hay backend, genera un reporte local con las filas que se le pasan (modo demo).
+ * @param filasDemo [{codigo, nombre, promedio, maximo, nivel}] resumen por estación
+ */
+export async function descargarReporte({ formato, contaminante, etiqueta, unidad, dia, filasDemo }) {
+  const q = new URLSearchParams({ tipo: 'contaminante', formato, contaminante });
+  if (dia) { q.set('inicio', `${dia}T00:00:00`); q.set('fin', `${dia}T23:59:59`); }
+  const nombreBase = `reporte_${contaminante}_${dia || 'general'}`;
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 30000);
+  try {
+    const res = await fetch(`${API_URL}/api/reportes/exportar?${q}`, {
+      signal: ctrl.signal,
+      headers: mem.token ? { Authorization: `Bearer ${mem.token}` } : {}
+    });
+    if (!res.ok) {
+      let body = null;
+      try { body = await res.json(); } catch { /* sin JSON */ }
+      throw new ApiError(res.status, mensajeDeError(body, res.status));
+    }
+    setModo('live');
+    const cd = res.headers.get('Content-Disposition') || '';
+    const nombre = (cd.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i) || [])[1] || `${nombreBase}.${formato}`;
+    descargar(await res.blob(), decodeURIComponent(nombre));
+  } catch (e) {
+    if (!debeUsarDemo(e)) { if (e.status === 401) window.dispatchEvent(new CustomEvent('api-unauthorized')); throw e; }
+    setModo('demo');
+    await reporteLocal({ formato, etiqueta, unidad, dia, filasDemo, nombreBase });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function reporteLocal({ formato, etiqueta, unidad, dia, filasDemo, nombreBase }) {
+  const f = n => (n == null ? '' : Number(n).toFixed(2));
+  if (formato === 'csv') {
+    const lineas = [['codigo', 'estacion', `promedio_${unidad}`, `maximo_${unidad}`, 'nivel'].join(',')]
+      .concat(filasDemo.map(r => [r.codigo, `"${r.nombre}"`, f(r.promedio), f(r.maximo), r.nivel || ''].join(',')));
+    descargar(new Blob(['\uFEFF' + lineas.join('\n')], { type: 'text/csv;charset=utf-8' }), `${nombreBase}.csv`);
+    return;
+  }
+  const { jsPDF } = await import('jspdf');
+  const pdf = new jsPDF();
+  pdf.setFontSize(16);
+  pdf.text(`Reporte de calidad del aire - ${etiqueta}`, 14, 20);
+  pdf.setFontSize(10);
+  pdf.text(`Fecha: ${dia || 'general'}   |   Unidad: ${unidad}   |   (modo demo: datos simulados)`, 14, 28);
+  let y = 42;
+  pdf.setFont(undefined, 'bold');
+  ['Código', 'Estación', 'Promedio', 'Máximo', 'Nivel'].forEach((h, i) => pdf.text(h, [14, 40, 110, 140, 168][i], y));
+  pdf.setFont(undefined, 'normal');
+  filasDemo.forEach(r => {
+    y += 8;
+    [r.codigo, r.nombre, f(r.promedio), f(r.maximo), r.nivel || ''].forEach((v, i) => pdf.text(String(v), [14, 40, 110, 140, 168][i], y));
+  });
+  pdf.save(`${nombreBase}.pdf`);
 }

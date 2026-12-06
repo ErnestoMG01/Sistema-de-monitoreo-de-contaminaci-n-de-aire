@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, TrendingDown, TrendingUp, Gauge, ShieldCheck } from 'lucide-react';
+import { ArrowDown, ArrowUp, TrendingDown, TrendingUp, Gauge, ShieldCheck, FileText, FileSpreadsheet, Loader2 } from 'lucide-react';
 import {
   ResponsiveContainer, LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend
 } from 'recharts';
 import { PageHeader, Spinner, NivelBadge, Vacio } from '../components/ui';
 import { useData } from '../context/DataContext';
+import { descargarReporte } from '../lib/api';
 import { CONTAMINANTES, getContaminante, nivelDe, nivelIndex } from '../lib/constants';
 
 const COLOR_A = '#38bdf8';
@@ -73,6 +74,8 @@ export default function Analitica() {
   const [fa, setFa] = useState(null);
   const [fb, setFb] = useState(null);
   const [soloAlerta, setSoloAlerta] = useState(true);
+  const [descargando, setDescargando] = useState(null);
+  const [errReporte, setErrReporte] = useState('');
   const info = getContaminante(contaminante);
 
   const dias = useMemo(() => [...new Set(mediciones.map(m => dayKey(m.fecha_hora)))].sort(), [mediciones]);
@@ -111,6 +114,24 @@ export default function Analitica() {
     return soloAlerta ? lista.filter(e => e.idx >= 2) : lista;
   }, [sA, contaminante, umbrales, soloAlerta]);
 
+  async function bajarReporte(formato) {
+    setErrReporte('');
+    setDescargando(formato);
+    try {
+      await descargarReporte({
+        formato, contaminante, etiqueta: info.label, unidad: info.unidad, dia: A,
+        filasDemo: (sA?.porEstacion || []).filter(e => e.maximo != null).map(e => ({
+          codigo: e.codigo, nombre: e.nombre, promedio: e.promedio, maximo: e.maximo,
+          nivel: nivelDe(e.maximo, contaminante, umbrales)?.label
+        }))
+      });
+    } catch (e) {
+      setErrReporte(e.message || 'No se pudo descargar el reporte');
+    } finally {
+      setDescargando(null);
+    }
+  }
+
   if (cargando && !mediciones.length) {
     return <div className="grid h-full place-items-center"><Spinner texto="Cargando datos de analítica..." /></div>;
   }
@@ -126,7 +147,14 @@ export default function Analitica() {
         <select className="input !w-auto" value={contaminante} onChange={e => setContaminante(e.target.value)} aria-label="Contaminante">
           {CONTAMINANTES.map(c => <option key={c.id} value={c.id}>{c.label} ({c.unidad})</option>)}
         </select>
+        <button className="btn-ghost" onClick={() => bajarReporte('pdf')} disabled={!!descargando || !sA}>
+          {descargando === 'pdf' ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />} Reporte PDF
+        </button>
+        <button className="btn-ghost" onClick={() => bajarReporte('csv')} disabled={!!descargando || !sA}>
+          {descargando === 'csv' ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />} Reporte CSV
+        </button>
       </PageHeader>
+      {errReporte && <p className="err -mt-3" role="alert">{errReporte}</p>}
 
       <div className="card grid gap-4 sm:grid-cols-2">
         <div>

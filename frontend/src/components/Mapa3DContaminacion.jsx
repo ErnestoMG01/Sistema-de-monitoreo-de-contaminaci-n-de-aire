@@ -1,57 +1,18 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import DeckGL from '@deck.gl/react';
 import { TerrainLayer } from '@deck.gl/geo-layers';
-<<<<<<< Updated upstream
-import { ColumnLayer, ScatterplotLayer } from '@deck.gl/layers';
-=======
 import { _TerrainExtension as TerrainExtension } from '@deck.gl/extensions';
 import { ColumnLayer, ScatterplotLayer, SolidPolygonLayer, GeoJsonLayer } from '@deck.gl/layers';
->>>>>>> Stashed changes
 import Map from 'react-map-gl/maplibre';
+import { colorRgba, nivelDe, getContaminante, UMBRALES_DEFAULT, FONDOS, estiloMapa } from '../lib/constants';
 
+// Tiles gratuitos de elevación global (Terrarium, AWS Open Data - sin API Key)
 const TERRAIN_IMAGE = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
-const SURFACE_IMAGE = 'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png';
+const TERRAIN_EXT = new TerrainExtension();
 
-export default function Mapa3DContaminacion({ estaciones = [], mallaInterpolada = [] }) {
-  const [viewState, setViewState] = useState({
-    longitude: -93.1167,
-    latitude: 16.7516,
-    zoom: 11.5,
-    pitch: 55,
-    bearing: 20
-  });
+const VISTA_2D = { longitude: -93.1167, latitude: 16.7516, zoom: 11.3, pitch: 0, bearing: 0 };
+const VISTA_3D = { longitude: -93.1167, latitude: 16.7316, zoom: 11.6, pitch: 58, bearing: 20 };
 
-<<<<<<< Updated upstream
-  const layers = [
-    new TerrainLayer({
-      id: 'terreno-3d',
-      elevationData: TERRAIN_IMAGE,
-      texture: SURFACE_IMAGE,
-      elevationDecoder: { rScaler: 256, gScaler: 1, bScaler: 1 / 256, offset: -32768 },
-      wireframe: false
-    }),
-    new ScatterplotLayer({
-      id: 'capa-interpolacion',
-      data: mallaInterpolada,
-      getPosition: d => [d.lng, d.lat, (d.elevacion || 550) + 15],
-      getFillColor: d => d.colorRgb || [239, 68, 68, 110],
-      getRadius: 450,
-      pickable: true
-    }),
-    new ColumnLayer({
-      id: 'estaciones-reales-3d',
-      data: estaciones,
-      diskResolution: 12,
-      radius: 180,
-      extruded: true,
-      elevationScale: 25,
-      getPosition: d => [d.longitud, d.latitud, d.elevacion_msnm],
-      getElevation: d => d.valor_actual || 40,
-      getFillColor: [56, 189, 248, 255],
-      pickable: true
-    })
-  ];
-=======
 /**
  * Mapa de contaminación 2D / relieve 3D.
  * - 3D: TerrainLayer (DEM real) + malla interpolada + columnas de estaciones.
@@ -190,20 +151,18 @@ export default function Mapa3DContaminacion({
       style: { background: '#0f172a', color: '#e2e8f0', border: '1px solid #334155', borderRadius: '8px', fontSize: '12px', padding: '8px 10px' }
     };
   };
->>>>>>> Stashed changes
 
   return (
-    <div className="relative w-full h-[82vh] rounded-xl overflow-hidden border border-slate-700">
+    <div className="absolute inset-0 bg-slate-950">
       <DeckGL
-        initialViewState={viewState}
-        controller={true}
-        layers={layers}
+        viewState={viewState}
         onViewStateChange={e => setViewState(e.viewState)}
-        getTooltip={({ object }) =>
-          object && `${object.nombre || 'Estimación Espacial'}: ${object.valor_actual || object.valor} µg/m³`
-        }
+        controller={{ dragRotate: true, touchRotate: true }}
+        layers={layers}
+        getTooltip={getTooltip}
+        getCursor={({ isHovering }) => (isHovering ? 'pointer' : 'grab')}
       >
-        <Map mapStyle="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json" />
+        {modo === '2d' && <Map mapStyle={estiloMapa(fondo)} preserveDrawingBuffer />}
       </DeckGL>
     </div>
   );

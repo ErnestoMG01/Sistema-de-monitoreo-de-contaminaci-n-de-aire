@@ -57,9 +57,9 @@ def listar_zonas(db: Session = Depends(get_db)):
 def crear_zona(
     payload: ZonaCreate,
     db: Session = Depends(get_db),
-    current_user: dict[str, Any] = Depends(require_roles(["ADMIN", "ANALISTA"])),
+    current_user: dict[str, Any] = Depends(require_roles(["ADMIN", "ANALISTA", "TECNICO"])),
 ):
-    """Crea una nueva zona de estudio poligonal en PostGIS (ADMIN o ANALISTA)."""
+    """Crea una nueva zona de estudio poligonal en PostGIS (ADMIN, ANALISTA o TECNICO)."""
     geojson_str = json.dumps(payload.geojson)
 
     try:

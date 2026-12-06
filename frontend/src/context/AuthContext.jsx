@@ -1,6 +1,5 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import * as api from '../lib/api';
-import { USUARIOS_DEMO } from '../lib/mockData';
 
 const AuthContext = createContext(null);
 const KEY = 'aire.session';
@@ -28,14 +27,21 @@ export function AuthProvider({ children }) {
     return res.user;
   }, [guardar]);
 
-  /** Acceso rápido de demostración: entra directo con un rol (útil para el video). */
-  const loginRapido = useCallback(rol => {
-    const user = USUARIOS_DEMO.find(u => u.rol === rol);
-    guardar({ user, token: null });
-    return user;
+  /** Acceso rápido de demostración: inicia sesión con el usuario demo del rol (real si hay backend). */
+  const loginRapido = useCallback(async rol => {
+    const res = await api.loginDemo(rol);
+    guardar({ user: res.user, token: res.token || null });
+    return res.user;
   }, [guardar]);
 
   const logout = useCallback(() => guardar(null), [guardar]);
+
+  // Si el backend responde 401 (token vencido o inválido) se cierra la sesión
+  useEffect(() => {
+    const h = () => guardar(null);
+    window.addEventListener('api-unauthorized', h);
+    return () => window.removeEventListener('api-unauthorized', h);
+  }, [guardar]);
 
   const user = session?.user || null;
   const can = useCallback((roles) => !!user && (!roles || roles.includes(user.rol)), [user]);

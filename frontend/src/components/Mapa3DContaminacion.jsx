@@ -1,18 +1,57 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import DeckGL from '@deck.gl/react';
 import { TerrainLayer } from '@deck.gl/geo-layers';
+<<<<<<< Updated upstream
+import { ColumnLayer, ScatterplotLayer } from '@deck.gl/layers';
+=======
 import { _TerrainExtension as TerrainExtension } from '@deck.gl/extensions';
-import { ColumnLayer, ScatterplotLayer, GridCellLayer, GeoJsonLayer } from '@deck.gl/layers';
+import { ColumnLayer, ScatterplotLayer, SolidPolygonLayer, GeoJsonLayer } from '@deck.gl/layers';
+>>>>>>> Stashed changes
 import Map from 'react-map-gl/maplibre';
-import { colorRgba, nivelDe, getContaminante, UMBRALES_DEFAULT, FONDOS, estiloMapa } from '../lib/constants';
 
-// Tiles gratuitos de elevación global (Terrarium, AWS Open Data - sin API Key)
 const TERRAIN_IMAGE = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
-const TERRAIN_EXT = new TerrainExtension();
+const SURFACE_IMAGE = 'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png';
 
-const VISTA_2D = { longitude: -93.1167, latitude: 16.7516, zoom: 11.3, pitch: 0, bearing: 0 };
-const VISTA_3D = { longitude: -93.1167, latitude: 16.7316, zoom: 11.6, pitch: 58, bearing: 20 };
+export default function Mapa3DContaminacion({ estaciones = [], mallaInterpolada = [] }) {
+  const [viewState, setViewState] = useState({
+    longitude: -93.1167,
+    latitude: 16.7516,
+    zoom: 11.5,
+    pitch: 55,
+    bearing: 20
+  });
 
+<<<<<<< Updated upstream
+  const layers = [
+    new TerrainLayer({
+      id: 'terreno-3d',
+      elevationData: TERRAIN_IMAGE,
+      texture: SURFACE_IMAGE,
+      elevationDecoder: { rScaler: 256, gScaler: 1, bScaler: 1 / 256, offset: -32768 },
+      wireframe: false
+    }),
+    new ScatterplotLayer({
+      id: 'capa-interpolacion',
+      data: mallaInterpolada,
+      getPosition: d => [d.lng, d.lat, (d.elevacion || 550) + 15],
+      getFillColor: d => d.colorRgb || [239, 68, 68, 110],
+      getRadius: 450,
+      pickable: true
+    }),
+    new ColumnLayer({
+      id: 'estaciones-reales-3d',
+      data: estaciones,
+      diskResolution: 12,
+      radius: 180,
+      extruded: true,
+      elevationScale: 25,
+      getPosition: d => [d.longitud, d.latitud, d.elevacion_msnm],
+      getElevation: d => d.valor_actual || 40,
+      getFillColor: [56, 189, 248, 255],
+      pickable: true
+    })
+  ];
+=======
 /**
  * Mapa de contaminación 2D / relieve 3D.
  * - 3D: TerrainLayer (DEM real) + malla interpolada + columnas de estaciones.
@@ -23,7 +62,6 @@ export default function Mapa3DContaminacion({
   modo = '3d',
   estaciones = [],           // [{id, codigo, nombre, longitud, latitud, elevacion_msnm, valor_actual}]
   mallaInterpolada = [],     // [{lng, lat, valor, elevacion}]
-  cellSizeM = 450,
   contaminante = 'pm25',
   umbrales = UMBRALES_DEFAULT,
   zonas = [],
@@ -38,6 +76,17 @@ export default function Mapa3DContaminacion({
   useEffect(() => {
     setViewState(vs => ({ ...vs, ...(modo === '3d' ? VISTA_3D : VISTA_2D) }));
   }, [modo]);
+
+  // Tamaño de celda a partir de la propia malla (funciona con la malla del backend y con la demo)
+  const celda = useMemo(() => {
+    const uniq = k => [...new Set(mallaInterpolada.map(d => d[k]))].sort((a, b) => a - b);
+    const lngs = uniq('lng');
+    const lats = uniq('lat');
+    return {
+      dLng: lngs.length > 1 ? lngs[1] - lngs[0] : 0.004,
+      dLat: lats.length > 1 ? lats[1] - lats[0] : 0.004
+    };
+  }, [mallaInterpolada]);
 
   const layers = useMemo(() => {
     const es3d = modo === '3d';
@@ -57,17 +106,21 @@ export default function Mapa3DContaminacion({
     }
 
     if (mostrarMalla && mallaInterpolada.length) {
-      lista.push(new GridCellLayer({
+      lista.push(new SolidPolygonLayer({
         id: es3d ? 'capa-interpolacion-3d' : 'capa-interpolacion-2d',
         data: mallaInterpolada,
-        cellSize: cellSizeM,
         extruded: false,
         pickable: true,
         opacity: FONDOS[fondo].opacidadCapa,
         // Se "pega" (drape) sobre el relieve real gracias a TerrainExtension
         extensions: es3d ? [TERRAIN_EXT] : [],
         terrainDrawMode: 'drape',
-        getPosition: d => [d.lng, d.lat, 0],
+        getPolygon: d => [
+          [d.lng - celda.dLng / 2, d.lat - celda.dLat / 2],
+          [d.lng + celda.dLng / 2, d.lat - celda.dLat / 2],
+          [d.lng + celda.dLng / 2, d.lat + celda.dLat / 2],
+          [d.lng - celda.dLng / 2, d.lat + celda.dLat / 2]
+        ],
         getFillColor: d => colorRgba(d.valor, contaminante, umbrales, 200),
         updateTriggers: { getFillColor: [contaminante, umbrales] }
       }));
@@ -123,7 +176,7 @@ export default function Mapa3DContaminacion({
       }));
     }
     return lista;
-  }, [modo, fondo, estaciones, mallaInterpolada, cellSizeM, contaminante, umbrales, zonas, mostrarMalla, onSeleccionEstacion]);
+  }, [modo, fondo, estaciones, mallaInterpolada, celda, contaminante, umbrales, zonas, mostrarMalla, onSeleccionEstacion]);
 
   const getTooltip = ({ object, layer }) => {
     if (!object) return null;
@@ -137,18 +190,20 @@ export default function Mapa3DContaminacion({
       style: { background: '#0f172a', color: '#e2e8f0', border: '1px solid #334155', borderRadius: '8px', fontSize: '12px', padding: '8px 10px' }
     };
   };
+>>>>>>> Stashed changes
 
   return (
-    <div className="absolute inset-0 bg-slate-950">
+    <div className="relative w-full h-[82vh] rounded-xl overflow-hidden border border-slate-700">
       <DeckGL
-        viewState={viewState}
-        onViewStateChange={e => setViewState(e.viewState)}
-        controller={{ dragRotate: true, touchRotate: true }}
+        initialViewState={viewState}
+        controller={true}
         layers={layers}
-        getTooltip={getTooltip}
-        getCursor={({ isHovering }) => (isHovering ? 'pointer' : 'grab')}
+        onViewStateChange={e => setViewState(e.viewState)}
+        getTooltip={({ object }) =>
+          object && `${object.nombre || 'Estimación Espacial'}: ${object.valor_actual || object.valor} µg/m³`
+        }
       >
-        {modo === '2d' && <Map mapStyle={estiloMapa(fondo)} preserveDrawingBuffer />}
+        <Map mapStyle="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json" />
       </DeckGL>
     </div>
   );

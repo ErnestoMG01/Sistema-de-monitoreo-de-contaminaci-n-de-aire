@@ -15,7 +15,7 @@ export default function Explorador() {
   const [fondo, setFondo] = useState('satelite');
   const [mostrarMalla, setMostrarMalla] = useState(true);
   const [idx, setIdx] = useState(null);
-  const [malla, setMalla] = useState({ malla: [], cell_size_m: 450 });
+  const [malla, setMalla] = useState({ malla: [], advertencia: null });
   const [calculando, setCalculando] = useState(false);
   const [errInterp, setErrInterp] = useState(null);
   const [seleccion, setSeleccion] = useState(null);
@@ -37,7 +37,7 @@ export default function Explorador() {
 
   // Pide la interpolación (con pequeña espera para no saturar mientras se mueve el slider)
   useEffect(() => {
-    if (!fechaIso || conValor.length < 2) { setMalla({ malla: [], cell_size_m: 450 }); return; }
+    if (!fechaIso || conValor.length < 2) { setMalla({ malla: [], advertencia: null }); return; }
     let cancelado = false;
     setCalculando(true);
     setErrInterp(null);
@@ -106,7 +106,6 @@ export default function Explorador() {
         modo={modo}
         estaciones={conValor}
         mallaInterpolada={malla.malla}
-        cellSizeM={malla.cell_size_m}
         contaminante={contaminante}
         umbrales={umbrales}
         zonas={zonas}
@@ -148,6 +147,8 @@ export default function Explorador() {
             ))}
           </div>
         </div>
+
+        {malla.advertencia && <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">{malla.advertencia}</p>}
 
         <div>
           <div className="mb-1 flex items-baseline justify-between">

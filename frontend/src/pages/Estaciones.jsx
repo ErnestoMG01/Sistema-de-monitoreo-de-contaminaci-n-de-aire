@@ -165,6 +165,7 @@ export default function Estaciones() {
   const [tab, setTab] = useState('manual');
   const [historial, setHistorial] = useState(null);
   const [trabajando, setTrabajando] = useState(null);
+  const [errorEstado, setErrorEstado] = useState('');
 
   const filtradas = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -173,7 +174,8 @@ export default function Estaciones() {
 
   async function alternar(e, activa) {
     setTrabajando(e.id);
-    try { await actualizarEstacion(e.id, { activa }); await recargar(); } finally { setTrabajando(null); }
+    setErrorEstado('');
+    try { await actualizarEstacion(e.id, { activa }); await recargar(); } catch (err) { setErrorEstado(err.message || 'No se pudo cambiar el estado'); } finally { setTrabajando(null); }
   }
 
   const medsHistorial = useMemo(
@@ -189,6 +191,8 @@ export default function Estaciones() {
         <button className="btn-ghost" onClick={() => { setTab('poligono'); setModal('abierto'); }}>Dibujar polígono</button>
         <button className="btn-primary" onClick={() => { setTab('manual'); setModal('abierto'); }}><Plus className="h-4 w-4" /> Nueva estación</button>
       </PageHeader>
+
+      {errorEstado && <p className="err mb-3" role="alert">{errorEstado}</p>}
 
       <div className="card !p-0 overflow-hidden">
         <div className="flex items-center gap-2 border-b border-slate-800 p-4">

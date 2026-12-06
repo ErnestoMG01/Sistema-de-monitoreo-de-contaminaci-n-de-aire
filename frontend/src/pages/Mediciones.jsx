@@ -40,7 +40,7 @@ function FormularioRapido({ estaciones, onGuardado }) {
     if (!CONTAMINANTES.some(c => v[c.id] !== '' && v[c.id] != null)) {
       return setError('root', { message: 'Captura al menos una concentración de contaminante.' });
     }
-    const body = { estacion_id: Number(v.estacion_id), fecha_hora: new Date(v.fecha_hora).toISOString() };
+    const body = { estacion_id: Number(v.estacion_id), fecha_hora: v.fecha_hora.length === 16 ? `${v.fecha_hora}:00` : v.fecha_hora };
     [...CONTAMINANTES.map(c => c.id), ...CAMPOS_MET.map(c => c.id)].forEach(k => { body[k] = v[k] === '' || v[k] == null ? null : Number(v[k]); });
     try {
       await crearMedicion(body);
@@ -137,7 +137,7 @@ function ImportarArchivo({ estaciones, onGuardado }) {
     try {
       const r = await importarMediciones(validas, archivo);
       await onGuardado();
-      setListo(r.importadas ?? validas.length);
+      setListo({ n: r.importadas ?? validas.length, errores: r.errores_fila || [] });
       setResultado(null); setArchivo(null);
     } catch (e) {
       setError(e.message || 'No se pudo importar');
@@ -185,7 +185,7 @@ function ImportarArchivo({ estaciones, onGuardado }) {
       {error && <p className="err flex items-center gap-1.5" role="alert"><AlertTriangle className="h-4 w-4" /> {error}</p>}
       {listo != null && (
         <p className="flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
-          <CheckCircle2 className="h-4 w-4" /> Se importaron {listo} mediciones.
+          <CheckCircle2 className="h-4 w-4" /> Se importaron {listo.n} mediciones.{listo.errores.length > 0 && ` El servidor rechazó ${listo.errores.length} fila(s).`}
         </p>
       )}
 

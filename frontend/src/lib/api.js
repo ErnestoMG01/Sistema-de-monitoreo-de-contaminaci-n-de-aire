@@ -1,6 +1,7 @@
-// Capa de acceso al backend (FastAPI de Erick).
-// Cada función intenta primero la API real (VITE_API_URL). Si no responde o el endpoint aún no existe,
-// cae a datos simulados (modo demo) para que el frontend funcione y se pueda grabar sin esperar al backend.
+// Capa de acceso al backend (FastAPI de Erick, rama feat/backend).
+// Cada función intenta primero la API real (VITE_API_URL). Si NO hay conexión (backend apagado, sin red,
+// o la ruta no existe), cae a datos simulados (modo demo). Si el backend SÍ responde con un error
+// (401, 403, 409, 422...), se muestra ese error: no se disfraza con datos falsos.
 import {
   ESTACIONES_SEED, ZONAS_SEED, USUARIOS_DEMO,
   generarSlots, generarMediciones, interpolarLocal
@@ -8,7 +9,15 @@ import {
 import { UMBRALES_DEFAULT } from './constants';
 
 export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '');
-const TIMEOUT_MS = 4000;
+const TIMEOUT_MS = 6000;
+
+// Contraseñas de los usuarios demo del backend (backend/scripts/init_demo_passwords.py)
+const PASSWORDS_DEMO = {
+  'admin@aire.mx': 'Admin123!',
+  'tecnico@aire.mx': 'Tecnico123!',
+  'analista@aire.mx': 'Analista123!',
+  'consulta@aire.mx': 'Consulta123!'
+};
 
 // ---------- estado "demo / en vivo" (para la insignia de la barra superior) ----------
 let modo = 'live';
@@ -32,6 +41,20 @@ const LS = {
 const mem = { token: null };
 export const setToken = t => { mem.token = t; };
 
+export class ApiError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function mensajeDeError(body, status) {
+  const d = body?.detail;
+  if (typeof d === 'string') return d;
+  if (Array.isArray(d)) return d.map(x => `${(x.loc || []).slice(1).join('.')}: ${x.msg}`).join('; ');
+  return `Error ${status} del servidor`;
+}
+
 async function http(path, options = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
@@ -47,22 +70,40 @@ async function http(path, options = {}) {
       },
       body: options.body && !isForm && typeof options.body !== 'string' ? JSON.stringify(options.body) : options.body
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      let body = null;
+      try { body = await res.json(); } catch { /* sin cuerpo JSON */ }
+      throw new ApiError(res.status, mensajeDeError(body, res.status));
+    }
     return await res.json();
   } finally {
     clearTimeout(timer);
   }
 }
 
-/** Intenta la API real; si falla usa el fallback (demo). */
+/** ¿Hay que usar datos demo? Solo si no hay conexión o la ruta aún no existe en el backend. */
+function debeUsarDemo(e) {
+  if (!(e instanceof ApiError)) return true; // sin red, CORS, timeout
+  return (e.status === 404 || e.status === 405) && /^(Not Found|Method Not Allowed)$/i.test(e.message);
+}
+
+function manejarError(e, fallback) {
+  if (debeUsarDemo(e)) {
+    setModo('demo');
+    return fallback();
+  }
+  setModo('live'); // el servidor respondió: está en vivo, pero con un error
+  if (e.status === 401) window.dispatchEvent(new CustomEvent('api-unauthorized'));
+  throw e;
+}
+
 async function conFallback(path, options, fallback) {
   try {
     const data = await http(path, options);
     setModo('live');
     return data;
-  } catch {
-    setModo('demo');
-    return fallback();
+  } catch (e) {
+    return manejarError(e, fallback);
   }
 }
 
@@ -74,20 +115,33 @@ const estacionesDemo = () => LS.get('aire.estaciones', ESTACIONES_SEED);
 const zonasDemo = () => LS.get('aire.zonas', ZONAS_SEED);
 const medicionesDemo = () => [...baseMediciones(), ...LS.get('aire.mediciones_extra', [])];
 
-// ---------- API pública ----------
+// ---------- Autenticación ----------
 export async function login(email, password) {
-  return conFallback('/api/auth/login', { method: 'POST', body: { email, password } }, () => {
-    const u = USUARIOS_DEMO.find(x => x.email === email.trim().toLowerCase());
-    if (!u || password !== 'demo123') throw new Error('Credenciales inválidas (en modo demo la contraseña es demo123)');
-    return { user: u, token: null };
+  const res = await conFallback('/api/auth/login', { method: 'POST', body: { email, password } }, () => {
+    const mail = email.trim().toLowerCase();
+    const u = USUARIOS_DEMO.find(x => x.email === mail);
+    if (!u || ![password === 'demo123', password === PASSWORDS_DEMO[mail]].some(Boolean)) {
+      throw new Error('Credenciales inválidas (modo demo: contraseña demo123)');
+    }
+    return { user: u, access_token: null };
   });
+  // El backend responde { access_token, token_type, user }
+  return { user: res.user, token: res.access_token ?? res.token ?? null };
 }
 
+/** Acceso rápido: inicia sesión real con el usuario demo del rol (o local si no hay backend). */
+export function loginDemo(rol) {
+  const u = USUARIOS_DEMO.find(x => x.rol === rol);
+  return login(u.email, PASSWORDS_DEMO[u.email]);
+}
+
+// ---------- Umbrales ----------
 export const getUmbrales = () =>
   conFallback('/api/umbrales', {}, () => UMBRALES_DEFAULT).then(d => (Array.isArray(d)
-    ? Object.fromEntries(d.map(u => [u.contaminante, u]))
+    ? { ...UMBRALES_DEFAULT, ...Object.fromEntries(d.map(u => [String(u.contaminante).toLowerCase(), u])) }
     : d));
 
+// ---------- Estaciones ----------
 export const getEstaciones = () => conFallback('/api/estaciones', {}, estacionesDemo);
 
 export async function crearEstacion(est) {
@@ -100,26 +154,61 @@ export async function crearEstacion(est) {
   });
 }
 
-export async function actualizarEstacion(id, cambios) {
-  return conFallback(`/api/estaciones/${id}`, { method: 'PATCH', body: cambios }, () => {
-    const lista = estacionesDemo().map(e => (e.id === id ? { ...e, ...cambios } : e));
+export async function actualizarEstacion(id, { activa }) {
+  return conFallback(`/api/estaciones/${id}/estado`, { method: 'PATCH', body: { activa } }, () => {
+    const lista = estacionesDemo().map(e => (e.id === id ? { ...e, activa } : e));
     LS.set('aire.estaciones', lista);
     return lista.find(e => e.id === id);
   });
 }
 
-export const getZonas = () => conFallback('/api/zonas', {}, zonasDemo);
+// ---------- Zonas (polígonos) ----------
+// Backend: POST recibe { coordenadas: [[lng,lat],...] } y GET devuelve { poligono: <geometría GeoJSON> }.
+// El frontend trabaja con { geojson: <Feature> }.
+const zonaDesdeApi = z => {
+  if (z.geojson) return z;
+  const p = z.poligono;
+  const geometry = p?.type === 'Feature' ? p.geometry : p;
+  return { ...z, geojson: { type: 'Feature', properties: {}, geometry } };
+};
+
+export const getZonas = () =>
+  conFallback('/api/zonas', {}, zonasDemo).then(l => l.map(zonaDesdeApi));
 
 export async function crearZona(zona) {
-  return conFallback('/api/zonas', { method: 'POST', body: zona }, () => {
+  const body = {
+    nombre: zona.nombre,
+    descripcion: zona.descripcion || null,
+    elevacion_promedio_msnm: zona.elevacion_promedio_msnm ?? null,
+    coordenadas: zona.geojson.geometry.coordinates[0]
+  };
+  const r = await conFallback('/api/zonas', { method: 'POST', body }, () => {
     const lista = zonasDemo();
     const nueva = { ...zona, id: Math.max(0, ...lista.map(z => z.id)) + 1 };
     LS.set('aire.zonas', [...lista, nueva]);
     return nueva;
   });
+  return zonaDesdeApi(r);
 }
 
-export const getMediciones = () => conFallback('/api/mediciones', {}, medicionesDemo);
+// ---------- Mediciones ----------
+// Backend: GET /api/mediciones -> { total, limit, offset, items } (máx. 1000 por página)
+export async function getMediciones() {
+  try {
+    const items = [];
+    let offset = 0;
+    for (let pagina = 0; pagina < 10; pagina++) {
+      const d = await http(`/api/mediciones?limit=1000&offset=${offset}`);
+      items.push(...d.items);
+      offset += d.items.length;
+      if (!d.items.length || items.length >= d.total) break;
+    }
+    setModo('live');
+    return items;
+  } catch (e) {
+    return manejarError(e, medicionesDemo);
+  }
+}
 
 export async function crearMedicion(m) {
   return conFallback('/api/mediciones', { method: 'POST', body: m }, () => {
@@ -131,11 +220,14 @@ export async function crearMedicion(m) {
   });
 }
 
-/** Importa un lote ya validado. Con API real se sube el archivo original (multipart). */
+/**
+ * Importa un archivo. Con backend se sube el archivo original (campo "file").
+ * Devuelve { importadas, insertados, actualizados, errores_fila }.
+ */
 export async function importarMediciones(filas, archivo) {
   const form = new FormData();
-  if (archivo) form.append('archivo', archivo);
-  return conFallback('/api/mediciones/importar', { method: 'POST', body: form }, () => {
+  if (archivo) form.append('file', archivo);
+  const r = await conFallback('/api/mediciones/importar', { method: 'POST', body: form }, () => {
     const estaciones = estacionesDemo();
     const extra = LS.get('aire.mediciones_extra', []);
     const nuevas = filas.map((f, i) => {
@@ -143,30 +235,36 @@ export async function importarMediciones(filas, archivo) {
       return { ...f, id: 200000 + extra.length + i, estacion_id: est?.id, estacion_codigo: f.estacion_codigo };
     });
     LS.set('aire.mediciones_extra', [...extra, ...nuevas]);
-    return { importadas: nuevas.length };
+    return { insertados: nuevas.length, actualizados: 0, errores_fila: [] };
   });
+  return { ...r, importadas: (r.insertados ?? 0) + (r.actualizados ?? 0) };
 }
 
-/** Lista de fechas/horas con datos, ordenadas. */
+/** Fechas/horas con datos, ordenadas (se conserva el texto original que manda el backend). */
 export function fechasDisponibles(mediciones) {
-  return [...new Set(mediciones.map(m => new Date(m.fecha_hora).toISOString()))].sort();
+  const porTiempo = new Map();
+  mediciones.forEach(m => { const t = new Date(m.fecha_hora).getTime(); if (!porTiempo.has(t)) porTiempo.set(t, m.fecha_hora); });
+  return [...porTiempo.entries()].sort((a, b) => a[0] - b[0]).map(([, iso]) => iso);
 }
 
 /**
- * Malla interpolada (IDW / Kriging) para un contaminante y una fecha-hora.
- * Contrato esperado del backend (a coordinar con Erick):
- *   GET /api/interpolacion?contaminante=pm25&metodo=idw|kriging&fecha_hora=ISO
- *   -> { malla: [{lng, lat, valor, elevacion}], cell_size_m: number, estaciones: [{id, valor}] }
+ * Malla interpolada (IDW / Kriging).
+ * Backend: GET /api/interpolacion?contaminante=&metodo=&fecha=  ->
+ *   { malla_estimada:[{lat,lng,valor,elevacion,...}], estaciones_reales:[...], advertencia, metodo_aplicado }
  */
 export async function getInterpolacion({ contaminante, metodo, fechaIso, estaciones, mediciones }) {
-  const q = new URLSearchParams({ contaminante, metodo, fecha_hora: fechaIso });
-  return conFallback(`/api/interpolacion?${q}`, {}, () => {
+  const q = new URLSearchParams({ contaminante, metodo, fecha: fechaIso });
+  const r = await conFallback(`/api/interpolacion?${q}`, {}, () => {
     const activas = estaciones.filter(e => e.activa);
     const valores = valoresEnFecha(mediciones, activas, contaminante, fechaIso);
     const puntos = valores.map(v => ({ lng: v.longitud, lat: v.latitud, valor: v.valor_actual, elevacion: v.elevacion_msnm }));
-    const { malla, cellSizeM } = interpolarLocal(puntos, metodo);
-    return { malla, cell_size_m: cellSizeM };
+    return { malla: interpolarLocal(puntos, metodo).malla };
   });
+  return {
+    malla: r.malla ?? r.malla_estimada ?? r.puntos_malla ?? [],
+    advertencia: r.advertencia || null,
+    metodo_aplicado: r.metodo_aplicado || metodo
+  };
 }
 
 /** Valor real de cada estación activa en una fecha-hora (omite estaciones sin dato). */

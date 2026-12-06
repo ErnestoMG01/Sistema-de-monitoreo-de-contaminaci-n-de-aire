@@ -32,23 +32,24 @@ src/
   pages/                Login, Explorador, Estaciones, Mediciones, Analitica
 ```
 
-## Contrato de API que el frontend espera (para coordinar con Erick)
-Todos los endpoints cuelgan de `VITE_API_URL`. Si alguno falla, esa pantalla cae a demo.
+## Conexión con el backend (rama feat/backend de Erick)
+El frontend ya usa estos endpoints reales (todos con `Authorization: Bearer <token>` cuando hay sesión):
 
-| Método y ruta | Respuesta / cuerpo |
+| Uso | Endpoint |
 |---|---|
-| `POST /api/auth/login` `{email,password}` | `{ user:{id,nombre,email,rol}, token }` (rol: ADMIN, TECNICO, ANALISTA, CONSULTA) |
-| `GET /api/estaciones` | `[{id,codigo,nombre,descripcion,ubicacion_texto,latitud,longitud,elevacion_msnm,activa}]` |
-| `POST /api/estaciones` | cuerpo igual al de arriba sin `id` |
-| `PATCH /api/estaciones/{id}` `{activa}` | estación actualizada |
-| `GET /api/zonas` / `POST /api/zonas` | `{id,nombre,descripcion,elevacion_promedio_msnm,geojson}` (`geojson` = Feature Polygon) |
-| `GET /api/mediciones` | `[{id,estacion_id,estacion_codigo,fecha_hora,pm25,pm10,no2,so2,co,o3,temperatura_c,viento_velocidad_ms,viento_direccion_deg}]` |
-| `POST /api/mediciones` | una medición (`estacion_id`, `fecha_hora` ISO y valores) |
-| `POST /api/mediciones/importar` | `multipart` con campo `archivo` (CSV/XLSX) → `{importadas:n}` |
-| `GET /api/umbrales` | `[{contaminante,unidad,limite_bueno,limite_moderado,limite_alto,limite_critico}]` |
-| `GET /api/interpolacion?contaminante=pm25&metodo=idw\|kriging&fecha_hora=ISO` | `{ malla:[{lng,lat,valor,elevacion}], cell_size_m }` |
+| Login | `POST /api/auth/login` → `{access_token, user}` |
+| Estaciones | `GET/POST /api/estaciones`, `PATCH /api/estaciones/{id}/estado` |
+| Zonas | `GET/POST /api/zonas` (POST recibe `coordenadas:[[lng,lat],...]`) |
+| Mediciones | `GET /api/mediciones?limit=1000&offset=N`, `POST /api/mediciones`, `POST /api/mediciones/importar` (campo `file`) |
+| Umbrales | `GET /api/umbrales` |
+| Mapa | `GET /api/interpolacion?contaminante=&metodo=&fecha=` |
 
-Notas para el backend: la malla debe ser de celdas **cuadradas** y `cell_size_m` es el lado de la celda en metros. CORS ya está abierto en `main.py`.
+Si el backend no responde, el frontend cae a modo demo. Si responde con error (401, 403, 422...), muestra el mensaje del servidor.
+
+**Pendientes con Erick:**
+1. Roles: hoy `POST/PUT/PATCH estaciones` es solo ADMIN y `POST zonas` es ADMIN y ANALISTA. El PDF dice que la pantalla de estaciones y polígonos es para Admin y Técnico.
+2. CORS: agregar en `CORS_ORIGINS` el origen del frontend (`http://localhost:5173`, `http://localhost:4173` y la URL de S3/Amplify).
+3. Correr `python scripts/init_demo_passwords.py` para que los accesos rápidos funcionen con login real (Admin123!, Tecnico123!, Analista123!, Consulta123!).
 
 ## Despliegue (video AWS · parte 3)
 1. En el EC2 de Erick, abrir el puerto del API (8000) en el Security Group.

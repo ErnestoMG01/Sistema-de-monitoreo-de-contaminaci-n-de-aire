@@ -18,6 +18,19 @@ export default function Login() {
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
 
+  async function acceso(rol) {
+    setError('');
+    setCargando(true);
+    try {
+      await loginRapido(rol);
+      navigate('/');
+    } catch (err) {
+      setError(err.message || 'No se pudo iniciar sesión');
+    } finally {
+      setCargando(false);
+    }
+  }
+
   async function enviar(e) {
     e.preventDefault();
     setError('');
@@ -65,8 +78,9 @@ export default function Login() {
             {ACCESOS.map(({ rol, label, desc, icon: Icon, color }) => (
               <button
                 key={rol}
-                onClick={() => { loginRapido(rol); navigate('/'); }}
-                className="group rounded-xl border border-slate-800 bg-slate-900 p-3 text-left transition hover:border-sky-500/60 hover:bg-slate-800"
+                onClick={() => acceso(rol)}
+                disabled={cargando}
+                className="group rounded-xl border disabled:opacity-60 border-slate-800 bg-slate-900 p-3 text-left transition hover:border-sky-500/60 hover:bg-slate-800"
               >
                 <Icon className={`mb-2 h-5 w-5 ${color}`} />
                 <p className="text-sm font-medium text-white">{label}</p>

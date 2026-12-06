@@ -27,10 +27,18 @@ app = FastAPI(
     ),
 )
 
+raw_cors_origins = settings.cors_origins_list
+allow_wildcard_cors = "*" in raw_cors_origins
+cors_origins = (
+    ["*"]
+    if allow_wildcard_cors
+    else [origin.strip().rstrip("/") for origin in raw_cors_origins if origin.strip()]
+)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins_list,
-    allow_credentials=True,
+    allow_origins=cors_origins,
+    allow_credentials=not allow_wildcard_cors,
     allow_methods=["*"],
     allow_headers=["*"],
 )

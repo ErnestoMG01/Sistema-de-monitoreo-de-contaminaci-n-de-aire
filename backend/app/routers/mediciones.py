@@ -312,19 +312,27 @@ def actualizar_medicion(
 
 @router.post("/api/mediciones/importar", response_model=ImportResultResponse)
 async def importar_mediciones(
-    archivo: UploadFile = File(...),
+    archivo: UploadFile | None = File(default=None),
+    file: UploadFile | None = File(default=None),
     db: Session = Depends(get_db),
     current_user: dict[str, Any] = Depends(require_roles(["ADMIN", "TECNICO"])),
 ):
     """Carga masiva de mediciones desde archivo .csv o .xlsx con UPSERT."""
-    filename = (archivo.filename or "").lower()
+    upload = archivo or file
+    if upload is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Debes adjuntar un archivo .csv o .xlsx en el campo 'archivo' o 'file'.",
+        )
+
+    filename = (upload.filename or "").lower()
     if not (filename.endswith(".csv") or filename.endswith(".xlsx")):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Formato no soportado. Sube un archivo .csv o .xlsx",
         )
 
-    content = await archivo.read()
+    content = await upload.read()
     if not content:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

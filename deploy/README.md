@@ -101,6 +101,13 @@ curl "http://$ip/api/health"
 curl "http://$ip/"
 ```
 
+O ejecuta la prueba de humo completa (health, 4 logins, interpolación, reportes
+PDF/CSV, frontend y Swagger):
+
+```powershell
+backend\.venv\Scripts\python.exe deploy\aws\smoke_test.py
+```
+
 - App: `http://<IP>/`
 - Swagger: `http://<IP>/docs`
 - Login: `admin@aire.mx` / `Admin123!`

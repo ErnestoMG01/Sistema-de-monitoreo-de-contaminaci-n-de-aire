@@ -70,7 +70,28 @@ runuser -u ubuntu -- "$REPO_DIR/backend/.venv/bin/python" -m pip install --upgra
 runuser -u ubuntu -- "$REPO_DIR/backend/.venv/bin/pip" install -r "$REPO_DIR/backend/requirements.txt"
 
 # --------------------------------------------------------------------------
-# 5. Esperar a RDS y cargar el esquema solo la primera vez
+# 4b. PostgreSQL + PostGIS local (solo si DB_MODE=local)
+# --------------------------------------------------------------------------
+if [ "${DB_MODE:-rds}" = "local" ]; then
+  echo "[bootstrap] Instalando PostgreSQL + PostGIS en la EC2..."
+  apt-get install -y postgresql postgresql-contrib postgresql-16-postgis-3
+  systemctl enable --now postgresql
+
+  for _ in $(seq 1 30); do
+    runuser -u postgres -- pg_isready >/dev/null 2>&1 && break
+    sleep 2
+  done
+
+  runuser -u postgres -- psql -v ON_ERROR_STOP=1 <<SQL
+ALTER USER postgres WITH PASSWORD '${LOCAL_DB_PASSWORD}';
+SELECT 'CREATE DATABASE monitoreo_aire'
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'monitoreo_aire')\gexec
+SQL
+  echo "[bootstrap] PostgreSQL local listo (base monitoreo_aire)."
+fi
+
+# --------------------------------------------------------------------------
+# 5. Esperar a PostgreSQL y cargar el esquema solo la primera vez
 # --------------------------------------------------------------------------
 if [ -n "$DB_URL" ]; then
   echo "[bootstrap] Esperando a PostgreSQL..."

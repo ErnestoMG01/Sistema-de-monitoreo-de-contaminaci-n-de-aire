@@ -26,6 +26,7 @@ Variables opcionales:
   --project            Prefijo de recursos (default: monitoreo-aire)
   --instance-type      Tipo EC2 (default: t3.medium)
   --db-class           Clase RDS (default: db.t3.micro)
+  --db-mode            rds (default) o local (PostgreSQL+PostGIS en la EC2)
   --key-name           Key pair existente (default: vockey)
   --ssh-cidr           CIDR permitido para SSH (default: tu IP pública /32)
   --db-password        Contraseña maestra de RDS (default: se genera)
@@ -286,7 +287,13 @@ def existing_instance(ec2, project: str) -> dict[str, Any] | None:
     return None
 
 
-def build_user_data(env_content: str, repo_url: str, branch: str) -> str:
+def build_user_data(
+    env_content: str,
+    repo_url: str,
+    branch: str,
+    db_mode: str = "rds",
+    local_db_password: str = "",
+) -> str:
     if not BOOTSTRAP_PATH.exists():
         fail(f"No se encontró {BOOTSTRAP_PATH}")
     script = BOOTSTRAP_PATH.read_text(encoding="utf-8").replace("\r\n", "\n")
@@ -302,6 +309,8 @@ export REPO_URL='{repo_url}'
 export BRANCH='{branch}'
 export APP_DIR='/opt/monitoreo'
 export INIT_DB='1'
+export DB_MODE='{db_mode}'
+export LOCAL_DB_PASSWORD='{local_db_password}'
 export ENV_B64='{env_b64}'
 {script}
 """
@@ -341,6 +350,12 @@ def main() -> None:
     parser.add_argument("--project", default=DEFAULT_PROJECT)
     parser.add_argument("--instance-type", default="t3.medium")
     parser.add_argument("--db-class", default="db.t3.micro")
+    parser.add_argument(
+        "--db-mode",
+        choices=["rds", "local"],
+        default="rds",
+        help="rds: RDS PostgreSQL gestionado | local: PostgreSQL+PostGIS en la EC2",
+    )
     parser.add_argument("--key-name", default="vockey")
     parser.add_argument("--ssh-cidr", default=None, help="CIDR para SSH (por defecto tu IP/32)")
     parser.add_argument("--db-password", default=None)
@@ -381,7 +396,7 @@ def main() -> None:
     subnets = ec2.describe_subnets(Filters=[{"Name": "vpc-id", "Values": [vpc_id]}])["Subnets"]
     subnet_ids = sorted({s["SubnetId"] for s in subnets})
     azs = sorted({s["AvailabilityZone"] for s in subnets})
-    if len(azs) < 2:
+    if args.db_mode == "rds" and len(azs) < 2:
         fail("RDS necesita subredes en al menos 2 zonas de disponibilidad.")
 
     ssh_cidr = args.ssh_cidr
@@ -392,9 +407,12 @@ def main() -> None:
             log("Aviso: no se pudo detectar tu IP; SSH quedará abierto a 0.0.0.0/0.")
 
     ec2_sg_name = f"{args.project}-ec2-sg"
-    rds_sg_name = f"{args.project}-rds-sg"
     ec2_sg = ensure_security_group(ec2, vpc_id, ec2_sg_name, "Acceso web y SSH al backend")
-    rds_sg = ensure_security_group(ec2, vpc_id, rds_sg_name, "PostgreSQL solo desde EC2")
+    rds_sg = None
+    if args.db_mode == "rds":
+        rds_sg = ensure_security_group(
+            ec2, vpc_id, f"{args.project}-rds-sg", "PostgreSQL solo desde EC2"
+        )
 
     authorize(
         ec2,
@@ -420,18 +438,19 @@ def main() -> None:
             },
         ],
     )
-    authorize(
-        ec2,
-        rds_sg,
-        [
-            {
-                "IpProtocol": "tcp",
-                "FromPort": 5432,
-                "ToPort": 5432,
-                "UserIdGroupPairs": [{"GroupId": ec2_sg, "Description": "Backend EC2"}],
-            }
-        ],
-    )
+    if rds_sg:
+        authorize(
+            ec2,
+            rds_sg,
+            [
+                {
+                    "IpProtocol": "tcp",
+                    "FromPort": 5432,
+                    "ToPort": 5432,
+                    "UserIdGroupPairs": [{"GroupId": ec2_sg, "Description": "Backend EC2"}],
+                }
+            ],
+        )
 
     # ------------------------- S3 -------------------------
     bucket = f"{args.project}-dem-{account_id}-{args.region}"
@@ -441,28 +460,36 @@ def main() -> None:
     db_password = args.db_password
     if not db_password and OUTPUTS_PATH.exists():
         try:
-            db_password = json.loads(OUTPUTS_PATH.read_text(encoding="utf-8")).get("rds_password")
+            previous = json.loads(OUTPUTS_PATH.read_text(encoding="utf-8"))
+            db_password = previous.get("db_password") or previous.get("rds_password")
         except Exception:  # noqa: BLE001
             db_password = None
     db_password = db_password or secrets.token_urlsafe(24)
-    subnet_group = f"{args.project}-subnets"
-    ensure_rds_subnet_group(rds, subnet_group, subnet_ids)
-    db_identifier = f"{args.project}-db"
-    db = ensure_rds(
-        rds,
-        db_identifier,
-        subnet_group,
-        rds_sg,
-        db_password,
-        args.db_class,
-        args.project,
-    )
-    endpoint = db.get("Endpoint", {}).get("Address")
-    if not endpoint:
-        # Si aún no está disponible el endpoint, esperamos
-        db = rds.describe_db_instances(DBInstanceIdentifier=db_identifier)["DBInstances"][0]
-        endpoint = db["Endpoint"]["Address"]
-    log(f"RDS endpoint: {endpoint}:5432")
+    if args.db_mode == "rds":
+        subnet_group = f"{args.project}-subnets"
+        ensure_rds_subnet_group(rds, subnet_group, subnet_ids)
+        db_identifier = f"{args.project}-db"
+        db = ensure_rds(
+            rds,
+            db_identifier,
+            subnet_group,
+            rds_sg,
+            db_password,
+            args.db_class,
+            args.project,
+        )
+        endpoint = db.get("Endpoint", {}).get("Address")
+        if not endpoint:
+            # Si aún no está disponible el endpoint, esperamos
+            db = rds.describe_db_instances(DBInstanceIdentifier=db_identifier)[
+                "DBInstances"
+            ][0]
+            endpoint = db["Endpoint"]["Address"]
+        log(f"RDS endpoint: {endpoint}:5432")
+    else:
+        db_identifier = "local"
+        endpoint = "localhost"
+        log("Modo base de datos local: PostgreSQL + PostGIS en la EC2.")
 
     # ------------------------- EC2 -------------------------
     inst = existing_instance(ec2, args.project)
@@ -480,7 +507,16 @@ def main() -> None:
     public = eip["PublicIp"]
 
     quoted_password = urllib.parse.quote(db_password, safe="")
-    env_content = f"""DATABASE_URL=postgresql://postgres:{quoted_password}@{endpoint}:5432/monitoreo_aire?sslmode=require
+    if args.db_mode == "rds":
+        db_url = (
+            f"postgresql://postgres:{quoted_password}@{endpoint}:5432/"
+            "monitoreo_aire?sslmode=require"
+        )
+    else:
+        db_url = (
+            f"postgresql://postgres:{quoted_password}@localhost:5432/monitoreo_aire"
+        )
+    env_content = f"""DATABASE_URL={db_url}
 AWS_ACCESS_KEY_ID=
 AWS_SECRET_ACCESS_KEY=
 AWS_SESSION_TOKEN=
@@ -510,7 +546,13 @@ CORS_ORIGINS=http://{public},http://{public}.nip.io,http://localhost:5173,http:/
             key_name = None
 
         profile = find_instance_profile()
-        user_data = build_user_data(env_content, REPO_URL, args.branch)
+        user_data = build_user_data(
+            env_content,
+            REPO_URL,
+            args.branch,
+            db_mode=args.db_mode,
+            local_db_password=db_password if args.db_mode == "local" else "",
+        )
 
         kwargs: dict[str, Any] = {
             "ImageId": ami,
@@ -586,11 +628,12 @@ CORS_ORIGINS=http://{public},http://{public}.nip.io,http://localhost:5173,http:/
         "public_ip": public,
         "instance_id": instance_id,
         "instance_type": args.instance_type,
-        "rds_identifier": db_identifier,
-        "rds_endpoint": endpoint,
-        "rds_database": "monitoreo_aire",
-        "rds_user": "postgres",
-        "rds_password": db_password,
+        "db_mode": args.db_mode,
+        "db_identifier": db_identifier,
+        "db_endpoint": endpoint,
+        "db_database": "monitoreo_aire",
+        "db_user": "postgres",
+        "db_password": db_password,
         "s3_bucket": bucket,
         "ssh": (
             f"ssh -i labsuser.pem ubuntu@{public}"
@@ -618,7 +661,10 @@ CORS_ORIGINS=http://{public},http://{public}.nip.io,http://localhost:5173,http:/
     print(f"  App:      {outputs['app_url']}")
     print(f"  Swagger:  {outputs['docs_url']}")
     print(f"  Health:   {outputs['health_url']}")
-    print(f"  RDS:      {endpoint}:5432 / monitoreo_aire")
+    if args.db_mode == "rds":
+        print(f"  RDS:      {endpoint}:5432 / monitoreo_aire")
+    else:
+        print(f"  DB:       PostgreSQL local en la EC2 / monitoreo_aire")
     print(f"  S3:       {bucket}")
     print(f"  EC2:      {instance_id} ({args.instance_type})")
     print(f"  SSH:      {outputs['ssh']}")

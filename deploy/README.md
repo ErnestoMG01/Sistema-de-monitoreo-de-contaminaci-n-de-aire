@@ -64,6 +64,7 @@ Opciones útiles:
 ```text
 --instance-type t3.medium   # 2 vCPU / 4 GB (recomendado para compilar el frontend)
 --db-class db.t3.micro      # instancia RDS económica
+--db-mode rds               # rds = RDS gestionado | local = PostgreSQL+PostGIS en la EC2
 --key-name vockey           # key pair del laboratorio
 --ssh-cidr 203.0.113.10/32  # restringe SSH a tu IP
 --branch main               # rama a desplegar
@@ -87,6 +88,10 @@ Al final imprime y guarda en `deploy/aws/outputs.json`:
 - Credenciales demo por rol.
 
 **Tiempo estimado:** 12–20 minutos (RDS es lo que más tarda).
+
+> **Si el laboratorio bloquea RDS**, ejecuta con `--db-mode local`: se instala
+> PostgreSQL 16 + PostGIS en la propia EC2 (misma URL, mismas credenciales demo,
+> sin cambios en el backend). Es la opción más rápida y no consume RDS.
 
 ### 1.3 Verificar
 

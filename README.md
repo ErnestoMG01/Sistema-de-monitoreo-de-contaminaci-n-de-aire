@@ -143,6 +143,28 @@ backend\.venv\Scripts\python.exe deploy\aws\provision.py --yes
 
 El script imprime la URL pública, Swagger, endpoint de RDS y credenciales demo.
 
+### Despliegue actual (laboratorio)
+
+| Recurso | Valor |
+| --- | --- |
+| App | <http://100.28.193.13/> |
+| Swagger | <http://100.28.193.13/docs> |
+| Health | <http://100.28.193.13/api/health> |
+| EC2 | `i-09c949a946fc9f78f` (`t3.medium`, Ubuntu 24.04) |
+| RDS | `monitoreo-aire-db.crb1dieyuanw.us-east-1.rds.amazonaws.com` (PostgreSQL 18, privado) |
+| S3 | `monitoreo-aire-dem-191570707449-us-east-1` |
+| Elastic IP | `100.28.193.13` |
+
+Verificación automática:
+
+```powershell
+backend\.venv\Scripts\python.exe deploy\aws\smoke_test.py
+```
+
+> Las credenciales de RDS y la URL quedan en `deploy/aws/outputs.json` (ignorado
+> por Git). Las credenciales del Learner Lab son temporales; los recursos se
+> conservan mientras el laboratorio esté activo.
+
 ---
 
 ## Endpoints principales

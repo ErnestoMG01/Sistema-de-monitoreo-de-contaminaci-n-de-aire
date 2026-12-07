@@ -19,7 +19,7 @@ cuenta AWS normal) usando:
           └─────────┬──────────┘
                     │ :5432 (solo SG de EC2)
           ┌─────────▼──────────┐        ┌──────────────┐
-          │ RDS PostgreSQL 16  │        │ S3 (DEM)     │
+          │ RDS PostgreSQL 18  │        │ S3 (DEM)     │
           │ + PostGIS          │        │ LabRole      │
           └────────────────────┘        └──────────────┘
 ```
@@ -75,7 +75,7 @@ El script:
 
 1. Crea los Security Groups (80/443 públicos, 22 solo tu IP, 5432 solo EC2→RDS).
 2. Crea el bucket S3 y configura CORS.
-3. Crea RDS PostgreSQL 16 (`monitoreo_aire`).
+3. Crea RDS PostgreSQL 18 (`monitoreo_aire`).
 4. Reserva una Elastic IP.
 5. Lanza EC2 Ubuntu 24.04 con un **user-data** que instala todo y despliega.
 6. Espera a que `http://<IP>/api/health` responda `"database": "ok"`.
@@ -90,7 +90,7 @@ Al final imprime y guarda en `deploy/aws/outputs.json`:
 **Tiempo estimado:** 12–20 minutos (RDS es lo que más tarda).
 
 > **Si el laboratorio bloquea RDS**, ejecuta con `--db-mode local`: se instala
-> PostgreSQL 16 + PostGIS en la propia EC2 (misma URL, mismas credenciales demo,
+> PostgreSQL + PostGIS en la propia EC2 (misma URL, mismas credenciales demo,
 > sin cambios en el backend). Es la opción más rápida y no consume RDS.
 
 ### 1.3 Verificar
@@ -141,7 +141,7 @@ Si prefieres hacerlo desde la consola (útil para el video de despliegue):
 
 ### 2.1 RDS
 
-1. **RDS → Create database → Standard create → PostgreSQL 16**.
+1. **RDS → Create database → Standard create → PostgreSQL 18**.
 2. Plantilla **Free tier** (o `db.t3.micro`).
 3. Identificador `monitoreo-aire-db`, usuario `postgres`, contraseña segura.
 4. **Public access: No**.

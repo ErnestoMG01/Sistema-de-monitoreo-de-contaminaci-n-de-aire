@@ -8,7 +8,7 @@
 1. Inicia el laboratorio en **AWS Academy Learner Lab** (*Start Lab*) y abre la consola de AWS cuando el indicador esté en verde.
 2. Dirígete a **RDS** → **Create database**:
    - **Creation method:** `Standard create`
-   - **Engine options:** `PostgreSQL` (Versión `PostgreSQL 15` o `16`)
+   - **Engine options:** `PostgreSQL` (versión `PostgreSQL 15` o superior; en el laboratorio se creó `18.3`)
    - **Templates:** `Free tier` (o `Dev/Test` con instancia `db.t3.micro` si el sandbox restringe Free Tier)
    - **DB instance identifier:** `monitoreo-aire-db`
    - **Master username:** `postgres`

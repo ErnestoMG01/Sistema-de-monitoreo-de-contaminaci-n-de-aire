@@ -139,7 +139,7 @@ Abre `http://<IP>/` (la URL está en `deploy/aws/outputs.json`).
 3. **Explorador GIS**: mapa satelital, relieve 3D, 12 estaciones.
 4. **Interpolación**: ejecuta IDW y Kriging; cambia el contaminante.
 5. **Mediciones**: muestra la tabla y filtra por estación/fecha.
-6. **Carga masiva**: sube `backend/scripts/mediciones_ejemplo.csv` (o muestra
+6. **Carga masiva**: sube `backend/scripts/ejemplo_mediciones.csv` (o muestra
    que la ruta existe) y explica el UPSERT.
 7. **Analítica**: comparativa y zonas críticas.
 8. **Reportes**: descarga el **PDF** y el **CSV** (RF-09).

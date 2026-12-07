@@ -178,6 +178,16 @@ def ensure_rds(
     try:
         db = rds.describe_db_instances(DBInstanceIdentifier=identifier)["DBInstances"][0]
         log(f"RDS existente: {identifier} ({db['DBInstanceStatus']})")
+        if db["DBInstanceStatus"] != "available":
+            log("RDS aún no está disponible; esperando a que termine de crearse...")
+            rds.get_waiter("db_instance_available").wait(
+                DBInstanceIdentifier=identifier,
+                WaiterConfig={"Delay": 20, "MaxAttempts": 90},
+            )
+            db = rds.describe_db_instances(DBInstanceIdentifier=identifier)[
+                "DBInstances"
+            ][0]
+            log("RDS disponible.")
         return db
     except ClientError as exc:
         if exc.response.get("Error", {}).get("Code") != "DBInstanceNotFound":
@@ -465,6 +475,27 @@ def main() -> None:
         except Exception:  # noqa: BLE001
             db_password = None
     db_password = db_password or secrets.token_urlsafe(24)
+
+    # Persiste la contraseña antes de crear RDS: si el script se interrumpe,
+    # el reintento debe usar exactamente la misma (RDS no la revela después).
+    try:
+        state = (
+            json.loads(OUTPUTS_PATH.read_text(encoding="utf-8"))
+            if OUTPUTS_PATH.exists()
+            else {}
+        )
+    except Exception:  # noqa: BLE001
+        state = {}
+    state.update(
+        {
+            "db_mode": args.db_mode,
+            "db_password": db_password,
+            "db_identifier": f"{args.project}-db",
+        }
+    )
+    OUTPUTS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    OUTPUTS_PATH.write_text(json.dumps(state, indent=2), encoding="utf-8")
+
     if args.db_mode == "rds":
         subnet_group = f"{args.project}-subnets"
         ensure_rds_subnet_group(rds, subnet_group, subnet_ids)

@@ -17,6 +17,10 @@ dist/
 build/
 .vite/
 
+# Salidas de despliegue (contienen credenciales)
+deploy/aws/outputs.json
+backend/uploads/
+
 # Sistema
 .DS_Store
 Thumbs.db

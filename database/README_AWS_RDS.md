@@ -14,12 +14,13 @@
    - **Master username:** `postgres`
    - **Master password:** define una contraseña para el equipo (ej. `MonitoreoAire2026!`)
 3. En la sección **Connectivity**:
-   - Despliega *Additional configuration* y selecciona **Public access: Yes**.
-   - En **VPC security group (firewall)** selecciona `Create new` y nómbralo `monitoreo-aire-rds-sg` (o usa `default`).
+   - Despliega *Additional configuration* y selecciona **Public access: No** (el backend corre en la misma VPC).
+   - En **VPC security group (firewall)** selecciona `Create new` y nómbralo `monitoreo-aire-rds-sg`.
 4. Haz clic en **Create database** y espera a que el estado cambie a `Available`.
 5. Entra al Security Group asociado → pestaña **Inbound rules** → **Edit inbound rules** → **Add rule**:
    - **Type:** `PostgreSQL` (TCP `5432`)
-   - **Source:** `Anywhere-IPv4` (`0.0.0.0/0`)
+   - **Source:** el Security Group de la instancia EC2 del backend (`monitoreo-aire-ec2-sg`).
+   - **No** abras `0.0.0.0/0`: la base solo debe aceptar tráfico del backend.
    - Haz clic en **Save rules**.
 
 ---
@@ -63,11 +64,14 @@ psql -h TU-ENDPOINT-RDS.rds.amazonaws.com -U postgres -d monitoreo_aire -f datab
 
 ## 4. Credenciales de Prueba por Rol (RF-10)
 
-Todos los usuarios semilla tienen la contraseña de prueba: **`Aire2026!`**
+Cada usuario semilla tiene su propia contraseña (hashes bcrypt reales en `seed_data.sql`):
 
-| Rol | Email | Permisos en el Sistema |
-| :--- | :--- | :--- |
-| `ADMIN` | `admin@aire.mx` | Control total: usuarios, umbrales, estaciones, polígonos, cargas y reportes |
-| `TECNICO` | `tecnico@aire.mx` | Gestión de estaciones, registro manual y carga masiva CSV/Excel de mediciones |
-| `ANALISTA` | `analista@aire.mx` | Ejecución de interpolación IDW/Kriging, zonas críticas, comparativas y exportación PDF/CSV |
-| `CONSULTA` | `consulta@aire.mx` | Visualización del explorador GIS 2D/3D y consulta de indicadores históricos |
+| Rol | Email | Contraseña | Permisos en el Sistema |
+| :--- | :--- | :--- | :--- |
+| `ADMIN` | `admin@aire.mx` | `Admin123!` | Control total: usuarios, umbrales, estaciones, polígonos, cargas y reportes |
+| `TECNICO` | `tecnico@aire.mx` | `Tecnico123!` | Gestión de estaciones, registro manual y carga masiva CSV/Excel de mediciones |
+| `ANALISTA` | `analista@aire.mx` | `Analista123!` | Ejecución de interpolación IDW/Kriging, zonas críticas, comparativas y exportación PDF/CSV |
+| `CONSULTA` | `consulta@aire.mx` | `Consulta123!` | Visualización del explorador GIS 2D/3D y consulta de indicadores históricos |
+
+> Si ejecutas `database/init_db.py`, este vuelve a generar los hashes bcrypt automáticamente
+> (paso `[4/5]`) para garantizar compatibilidad con el backend.

@@ -1,136 +1,129 @@
-# Guía rápida de despliegue en AWS EC2 (Ubuntu 24.04 + Python 3.12)
+# Despliegue en AWS EC2 (guía manual)
 
-Esta guía resume los pasos para desplegar `backend/` en una instancia **EC2 Ubuntu 24.04** conectada a **AWS RDS (PostgreSQL + PostGIS)** y **AWS S3** (compatible con **AWS Academy Learner Lab**).
+> **Nota:** el despliegue oficial y automatizado está en
+> [`deploy/README.md`](../../deploy/README.md). Esta guía se conserva para
+> realizar el proceso paso a paso desde la consola (por ejemplo, para el video
+> de despliegue).
+
+La arquitectura final usa **una sola EC2 Ubuntu 24.04** que sirve el frontend
+con Nginx y ejecuta el backend FastAPI, conectada a **RDS PostgreSQL + PostGIS**
+y **S3** para archivos DEM.
 
 ---
 
-## 1. Conectarse por SSH a la instancia EC2
+## 1. Conectarse por SSH
 
 ```bash
 chmod 400 labsuser.pem
 ssh -i labsuser.pem ubuntu@<IP_PUBLICA_EC2>
 ```
 
----
-
-## 2. Instalar dependencias del sistema y preparar `.venv`
+## 2. Instalar dependencias
 
 ```bash
-sudo apt update && sudo apt install -y python3-venv python3-pip nginx git postgresql-client
+sudo apt update && sudo apt install -y python3-venv python3-pip nginx git curl postgresql-client
+curl -fsSL https://deb.nodesource.com/setup_20.x | sudo bash -
+sudo apt install -y nodejs
 ```
 
-Clona el repositorio (o actualiza tu copia) y crea el entorno virtual dentro de `backend/`:
+## 3. Clonar el repositorio y preparar el backend
 
 ```bash
-git clone <URL_DEL_REPOSITORIO>
-cd Sistema-de-monitoreo-de-contaminaci-n-de-aire/backend
+sudo mkdir -p /opt/monitoreo && sudo chown ubuntu:ubuntu /opt/monitoreo
+git clone https://github.com/ErnestoMG01/Sistema-de-monitoreo-de-contaminaci-n-de-aire.git /opt/monitoreo/repo
+cd /opt/monitoreo/repo/backend
 python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
 pip install -r requirements.txt
-```
-
----
-
-## 3. Configurar `.env` (RDS + S3 + CORS)
-
-Copia la plantilla y edita tus valores reales:
-
-```bash
 cp .env.example .env
 nano .env
 ```
 
-Ejemplo de configuración para producción en AWS:
+Ejemplo de `.env`:
 
 ```env
-DATABASE_URL=postgresql://postgres:TU_PASSWORD@TU-ENDPOINT-RDS.us-east-1.rds.amazonaws.com:5432/monitoreo_aire
+DATABASE_URL=postgresql://postgres:TU_PASSWORD@TU-ENDPOINT-RDS.us-east-1.rds.amazonaws.com:5432/monitoreo_aire?sslmode=require
 
-# Opción A (recomendada en EC2): deja estas 3 vacías si la instancia tiene asociado el IAM Role LabRole
+# Si la EC2 tiene el IAM Role LabInstanceProfile, deja estas tres vacías
 AWS_ACCESS_KEY_ID=
 AWS_SECRET_ACCESS_KEY=
 AWS_SESSION_TOKEN=
-
-# Opción B (Learner Lab temporal): rellena Access Key, Secret Key y Session Token
 AWS_REGION=us-east-1
-S3_BUCKET_NAME=tu-bucket-dem-monitoreo
+S3_BUCKET_NAME=tu-bucket-dem
 
 JWT_SECRET_KEY=genera_una_clave_larga_y_aleatoria
-JWT_ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=480
-
-# Lista explícita de orígenes permitidos (sin barra final)
-CORS_ORIGINS=http://localhost:5173,https://tu-frontend.vercel.app
+CORS_ORIGINS=http://<IP_PUBLICA_EC2>,http://<IP_PUBLICA_EC2>.nip.io
 ```
 
----
-
-## 4. Inicializar contraseñas demo en RDS
-
-Con la base de datos y tablas creadas en RDS, actualiza los hashes `bcrypt` de los usuarios demo:
+Inicializa la base (crea esquema, seed y hashes bcrypt):
 
 ```bash
-source .venv/bin/activate
-python scripts/init_demo_passwords.py
+cd /opt/monitoreo/repo
+backend/.venv/bin/python database/init_db.py
 ```
 
----
-
-## 5. Configurar servicio `systemd`
-
-Copia la plantilla, recarga `systemd` y habilita el servicio:
+## 4. Compilar el frontend
 
 ```bash
-sudo cp deploy/monitoreo-backend.service /etc/systemd/system/monitoreo-backend.service
+cd /opt/monitoreo/repo/frontend
+npm ci
+VITE_API_URL=/ npm run build
+sudo mkdir -p /var/www/monitoreo
+sudo rm -rf /var/www/monitoreo/*
+sudo cp -r dist/. /var/www/monitoreo/
+sudo chown -R www-data:www-data /var/www/monitoreo
+```
+
+## 5. Configurar Nginx y systemd
+
+```bash
+cd /opt/monitoreo/repo
+sudo cp deploy/nginx/monitoreo.conf /etc/nginx/sites-available/monitoreo
+sudo ln -sf /etc/nginx/sites-available/monitoreo /etc/nginx/sites-enabled/monitoreo
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo nginx -t && sudo systemctl restart nginx
+
+sudo sed "s|__APP_DIR__|/opt/monitoreo/repo|g" \
+  deploy/systemd/monitoreo-backend.service \
+  | sudo tee /etc/systemd/system/monitoreo-backend.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now monitoreo-backend
-sudo systemctl status monitoreo-backend
 ```
 
-Para ver logs en vivo:
+## 6. Verificación
 
 ```bash
-journalctl -u monitoreo-backend -f
+curl -i http://<IP_PUBLICA_EC2>/api/health
+# {"status":"ok",...,"database":"ok"}
+
+curl -I http://<IP_PUBLICA_EC2>/
+# 200 OK (frontend)
 ```
 
----
+Swagger: `http://<IP_PUBLICA_EC2>/docs`
 
-## 6. Configurar Nginx como Reverse Proxy
+## 7. Credenciales demo
 
-```bash
-sudo cp deploy/nginx-monitoreo.conf /etc/nginx/sites-available/monitoreo-backend
-sudo ln -sf /etc/nginx/sites-available/monitoreo-backend /etc/nginx/sites-enabled/monitoreo-backend
-sudo rm -f /etc/nginx/sites-enabled/default
-sudo nginx -t
-sudo systemctl reload nginx
-```
+| Rol | Correo | Contraseña |
+| --- | --- | --- |
+| ADMIN | `admin@aire.mx` | `Admin123!` |
+| TECNICO | `tecnico@aire.mx` | `Tecnico123!` |
+| ANALISTA | `analista@aire.mx` | `Analista123!` |
+| CONSULTA | `consulta@aire.mx` | `Consulta123!` |
 
-> Asegúrate de abrir los puertos **80** (HTTP) y **443** (HTTPS) en el **Security Group** de EC2.
-
----
-
-## 7. HTTPS opcional con Certbot + `<IP>.nip.io`
-
-Si tu frontend corre en HTTPS (ej. Vercel/CloudFront/Amplify), evita errores de *Mixed Content* habilitando HTTPS en tu EC2 usando un dominio gratuito `nip.io`:
-
-1. Edita `/etc/nginx/sites-available/monitoreo-backend` y cambia `server_name _;` por `server_name <IP_PUBLICA_EC2>.nip.io;` (reemplazando puntos si prefieres guiones o tal cual `<IP>.nip.io`, por ejemplo `54.123.45.67.nip.io`).
-2. Recarga Nginx y emite el certificado con Certbot:
+## 8. HTTPS opcional (nip.io + Certbot)
 
 ```bash
 sudo apt install -y certbot python3-certbot-nginx
+sudo sed -i 's/server_name _;/server_name <IP>.nip.io;/' /etc/nginx/sites-available/monitoreo
 sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d <IP_PUBLICA_EC2>.nip.io
+sudo certbot --nginx -d <IP>.nip.io
 ```
 
----
+Después actualiza `CORS_ORIGINS` con la URL HTTPS y reinicia:
 
-## 8. Verificación final (para pruebas y video AWS)
-
-1. Health check desde terminal:
-   ```bash
-   curl -i http://<IP_PUBLICA_EC2>/api/health
-   ```
-   Debe responder `200 OK` con `"database": "ok"`.
-2. Documentación interactiva Swagger UI en el navegador:
-   - HTTP: `http://<IP_PUBLICA_EC2>/docs`
-   - HTTPS: `https://<IP_PUBLICA_EC2>.nip.io/docs`
+```bash
+sudo systemctl restart monitoreo-backend
+```

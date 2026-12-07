@@ -8,13 +8,19 @@
 --   - 30 días de mediciones cada 3 horas (2,880 registros sintéticos realistas)
 -- ============================================================================
 
--- 1. Usuarios por rol (Contraseña de demostración para todos: "Aire2026!" o validación directa en auth.py)
--- Hash SHA-256 con salt estándar prefijado (sha256$aire2026$...) compatible sin compiladores C externos
+-- 1. Usuarios por rol con hashes bcrypt reales (compatibles con backend/app/core/security.py)
+-- Contraseñas de demostración (una por rol):
+--   admin@aire.mx    -> Admin123!
+--   tecnico@aire.mx  -> Tecnico123!
+--   analista@aire.mx -> Analista123!
+--   consulta@aire.mx -> Consulta123!
+-- database/init_db.py vuelve a generar estos hashes al ejecutarse, por lo que el seed
+-- también funciona de forma independiente con psql.
 INSERT INTO usuarios (nombre, email, password_hash, rol, activo) VALUES
-('Ernesto Montes (Admin DBA)', 'admin@aire.mx', 'sha256$aire2026$41c5e8b1ef259a543542198f75552a7fdc5acf73ac72694b0aaa57083ad0acbb', 'ADMIN', TRUE),
-('Erick Técnico Operativo', 'tecnico@aire.mx', 'sha256$aire2026$41c5e8b1ef259a543542198f75552a7fdc5acf73ac72694b0aaa57083ad0acbb', 'TECNICO', TRUE),
-('Barrientos Analista GIS', 'analista@aire.mx', 'sha256$aire2026$41c5e8b1ef259a543542198f75552a7fdc5acf73ac72694b0aaa57083ad0acbb', 'ANALISTA', TRUE),
-('Invitado Consulta Pública', 'consulta@aire.mx', 'sha256$aire2026$41c5e8b1ef259a543542198f75552a7fdc5acf73ac72694b0aaa57083ad0acbb', 'CONSULTA', TRUE);
+('Ernesto Montes (Admin DBA)', 'admin@aire.mx', '$2b$12$op.3T6LMHRyNaTpRxJU1Uu60G462gtlAz3E9XOXSzM5sr5jb85eL2', 'ADMIN', TRUE),
+('Erick Técnico Operativo', 'tecnico@aire.mx', '$2b$12$F2L1Ywso7rTHVjPP29/GRuSZZSVDM/PmClkBWnoK3rZFVGA/3OSOa', 'TECNICO', TRUE),
+('Barrientos Analista GIS', 'analista@aire.mx', '$2b$12$rufiDmRkBCgwN4iIZHE6euHx9xUue6oK.QZ29x8ewKQwCZ3CR5OPW', 'ANALISTA', TRUE),
+('Invitado Consulta Pública', 'consulta@aire.mx', '$2b$12$fnwtqXE05IIU/xDtJvooNeOjOGnt5IQ5Oxa9lkG2a2CHWB6JYUMaa', 'CONSULTA', TRUE);
 
 -- 2. Umbrales normativos de calidad del aire
 INSERT INTO umbrales_config (contaminante, nombre_mostrar, unidad, limite_bueno, limite_moderado, limite_alto, limite_critico) VALUES

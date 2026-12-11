@@ -196,14 +196,15 @@ La guía técnica de despliegue y la de base de datos están en
 
 | Recurso | Valor |
 | --- | --- |
-| Aplicación | <http://100.28.193.13/> |
-| Alias DNS | <http://monitoreo-aire.100.28.193.13.nip.io/> |
-| Swagger | <http://100.28.193.13/docs> |
-| Salud | <http://100.28.193.13/api/health> |
+| Aplicación | <http://monitoreo-aire-tuxtla-gutierrez.duckdns.org/> |
+| Swagger | <http://monitoreo-aire-tuxtla-gutierrez.duckdns.org/docs> |
+| ReDoc | <http://monitoreo-aire-tuxtla-gutierrez.duckdns.org/redoc> |
+| Salud | <http://monitoreo-aire-tuxtla-gutierrez.duckdns.org/api/health> |
 | EC2 | `i-09c949a946fc9f78f` · `t3.medium` · Ubuntu 24.04 |
 | RDS | `monitoreo-aire-db.crb1dieyuanw.us-east-1.rds.amazonaws.com` · PostgreSQL 18 · privado |
 | S3 | `monitoreo-aire-dem-191570707449-us-east-1` |
 | Elastic IP | `100.28.193.13` |
+| Dominio | `monitoreo-aire-tuxtla-gutierrez.duckdns.org` (DuckDNS, apunta a la Elastic IP) |
 
 La cadena de conexión, la contraseña de RDS y los identificadores se guardan en
 `deploy/aws/outputs.json`, que no forma parte del repositorio.
@@ -228,6 +229,7 @@ La cadena de conexión, la contraseña de RDS y los identificadores se guardan e
 | Almacenamiento DEM | Carga real a S3 |
 | Frontend y Swagger | Accesibles por HTTP |
 | Salud de la API | `{"status":"ok","database":"ok"}` |
+| Verificación automática | 16 de 16 comprobaciones correctas (`deploy/aws/verificacion.py`) |
 
 ---
 

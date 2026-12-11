@@ -1,0 +1,90 @@
+{
+  "generado": "2026-12-11T03:32:08+00:00",
+  "region": "us-east-1",
+  "cuenta": "191570707449",
+  "ec2": {
+    "id": "i-09c949a946fc9f78f",
+    "tipo": "t3.medium",
+    "estado": "running",
+    "ami": "ami-0f3cf53976cd62294",
+    "ip_publica": "100.28.193.13",
+    "ip_privada": "172.31.31.132",
+    "az": "us-east-1d",
+    "lanzada": "2026-12-11T03:16:10+00:00",
+    "vpc": "vpc-086ef6389fa8558df",
+    "subred": "subnet-033e5c5b1e6afff65",
+    "iam_profile": "LabInstanceProfile"
+  },
+  "sg_ec2": "sg-030363097df997526",
+  "sg_ec2_nombre": "monitoreo-aire-ec2-sg",
+  "reglas_ec2": [
+    {
+      "grupo": "monitoreo-aire-ec2-sg",
+      "protocolo": "tcp",
+      "desde": 80,
+      "hasta": 80,
+      "origen": [
+        "0.0.0.0/0"
+      ]
+    },
+    {
+      "grupo": "monitoreo-aire-ec2-sg",
+      "protocolo": "tcp",
+      "desde": 22,
+      "hasta": 22,
+      "origen": [
+        "187.225.16.232/32"
+      ]
+    },
+    {
+      "grupo": "monitoreo-aire-ec2-sg",
+      "protocolo": "tcp",
+      "desde": 443,
+      "hasta": 443,
+      "origen": [
+        "0.0.0.0/0"
+      ]
+    }
+  ],
+  "rds": {
+    "id": "monitoreo-aire-db",
+    "motor": "postgres 18.3",
+    "clase": "db.t3.micro",
+    "estado": "available",
+    "endpoint": "monitoreo-aire-db.crb1dieyuanw.us-east-1.rds.amazonaws.com",
+    "puerto": 5432,
+    "publico": false,
+    "almacenamiento_gb": 20,
+    "multi_az": false,
+    "subnet_group": "monitoreo-aire-subnets",
+    "sg": [
+      "sg-05a545e5a02da48c0"
+    ]
+  },
+  "reglas_rds": [
+    {
+      "protocolo": "tcp",
+      "puerto": 5432,
+      "origen": [
+        "sg-030363097df997526"
+      ]
+    }
+  ],
+  "s3": {
+    "bucket": "monitoreo-aire-dem-191570707449-us-east-1",
+    "bloqueo_publico": {
+      "BlockPublicAcls": true,
+      "IgnorePublicAcls": true,
+      "BlockPublicPolicy": true,
+      "RestrictPublicBuckets": true
+    },
+    "objetos": 1,
+    "cors": [
+      "*"
+    ]
+  },
+  "eip": [
+    "100.28.193.13"
+  ],
+  "iam": "arn:aws:iam::191570707449:instance-profile/LabInstanceProfile"
+}

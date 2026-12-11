@@ -1,0 +1,103 @@
+{
+  "base": "http://100.28.193.13",
+  "resultados": [
+    {
+      "prueba": "Salud de la API",
+      "ok": true,
+      "detalle": "HTTP 200 · database=ok",
+      "segundos": 0.45
+    },
+    {
+      "prueba": "Inicio de sesión ADMIN",
+      "ok": true,
+      "detalle": "HTTP 200 · admin@aire.mx",
+      "segundos": 0.72
+    },
+    {
+      "prueba": "Inicio de sesión TECNICO",
+      "ok": true,
+      "detalle": "HTTP 200 · tecnico@aire.mx",
+      "segundos": 0.72
+    },
+    {
+      "prueba": "Inicio de sesión ANALISTA",
+      "ok": true,
+      "detalle": "HTTP 200 · analista@aire.mx",
+      "segundos": 0.72
+    },
+    {
+      "prueba": "Inicio de sesión CONSULTA",
+      "ok": true,
+      "detalle": "HTTP 200 · consulta@aire.mx",
+      "segundos": 0.61
+    },
+    {
+      "prueba": "Estaciones",
+      "ok": true,
+      "detalle": "12 registradas",
+      "segundos": 3.38
+    },
+    {
+      "prueba": "Interpolación IDW",
+      "ok": true,
+      "detalle": "660 puntos",
+      "segundos": 1.61
+    },
+    {
+      "prueba": "Interpolación Kriging",
+      "ok": true,
+      "detalle": "475 puntos",
+      "segundos": 1.25
+    },
+    {
+      "prueba": "Estadísticas críticas",
+      "ok": true,
+      "detalle": "HTTP 200",
+      "segundos": 0.4
+    },
+    {
+      "prueba": "Comparativa temporal",
+      "ok": true,
+      "detalle": "HTTP 200 · fechas 2026-12-03,2026-12-09",
+      "segundos": 0.41
+    },
+    {
+      "prueba": "Mediciones",
+      "ok": true,
+      "detalle": "2892 registros",
+      "segundos": 0.41
+    },
+    {
+      "prueba": "Reporte PDF",
+      "ok": true,
+      "detalle": "HTTP 200 · 3651 bytes",
+      "segundos": 0.35
+    },
+    {
+      "prueba": "Reporte CSV",
+      "ok": true,
+      "detalle": "HTTP 200 · 972 bytes",
+      "segundos": 0.36
+    },
+    {
+      "prueba": "Frontend React",
+      "ok": true,
+      "detalle": "HTTP 200",
+      "segundos": 0.33
+    },
+    {
+      "prueba": "Swagger /docs",
+      "ok": true,
+      "detalle": "HTTP 200",
+      "segundos": 0.38
+    },
+    {
+      "prueba": "OpenAPI",
+      "ok": true,
+      "detalle": "25 rutas documentadas",
+      "segundos": 0.76
+    }
+  ],
+  "ok": 16,
+  "total": 16
+}
